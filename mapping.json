@@ -1,0 +1,77 @@
+{
+  "system": null,
+  "hvac_activity": null,
+  "feedback_contacts": [],
+  "myzone": null,
+  "myzone_confirmed": false,
+  "timer_on": null,
+  "timer_off": null,
+  "override": null,
+  "weather": null,
+  "weather_issued_attribute": null,
+  "solar_config_entry": null,
+  "solar_update_entity": null,
+  "solar_issued_attribute": null,
+  "climate_unit": "°C",
+  "weather_unit": "°C",
+  "pv_hourly": {
+    "entity": null,
+    "attribute": "hourly_kw",
+    "issued_attribute": "issued_at"
+  },
+  "power": {
+    "soc": {
+      "entity": null,
+      "unit": "%",
+      "sign": 1
+    },
+    "pv": {
+      "entity": null,
+      "unit": "W",
+      "sign": 1
+    },
+    "separate_pv": {
+      "entity": null,
+      "unit": "W",
+      "sign": 1
+    },
+    "load": {
+      "entity": null,
+      "unit": "W",
+      "sign": 1
+    },
+    "grid": {
+      "entity": null,
+      "unit": "W",
+      "sign": 1
+    },
+    "battery": {
+      "entity": null,
+      "unit": "W",
+      "sign": 1
+    },
+    "ev": {
+      "entity": null,
+      "unit": "W",
+      "sign": 1
+    }
+  },
+  "pv_excludes_separate": false,
+  "diagnostics": {},
+  "rooms": {
+    "Living": {
+      "active_zone": null,
+      "climate": null,
+      "open": null,
+      "presence": null,
+      "myzone_option": null
+    },
+    "Bedroom": {
+      "active_zone": null,
+      "climate": null,
+      "open": null,
+      "presence": null,
+      "myzone_option": null
+    }
+  }
+}

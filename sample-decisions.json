@@ -1,0 +1,551 @@
+[
+  {
+    "time": "2026-01-10T09:00:00+08:00",
+    "demand": {
+      "Living": {
+        "temp": 24.419523063260243,
+        "trend_c_h": 0.5411315957108798,
+        "mode": "off",
+        "band": [
+          20,
+          25
+        ]
+      }
+    },
+    "period": "cheap",
+    "forecast_age_min": 0.0,
+    "conflict": false,
+    "action": null,
+    "reason": "occupied temperatures stable within band",
+    "battery": {
+      "target_kwh": 9.94514197498233,
+      "reserve_kwh": 1.5,
+      "operating_kwh": 8.44514197498233,
+      "projected_kwh": 12.0,
+      "shortfall_kwh": 0,
+      "achievable_kwh": 12.0,
+      "residual_kwh": 0,
+      "peak_load_kwh": 15.413505930627338,
+      "power_limited_peak_import_kwh": 0.0,
+      "grid_kwh": 0,
+      "stored_from_grid_kwh": 0.0,
+      "forecast_saving": 0.0,
+      "windows": [],
+      "planned_finish": "2026-01-10T14:55:00+08:00",
+      "hard_cutoff": "2026-01-10T15:00:00+08:00",
+      "late_forecast_exception": false
+    },
+    "battery_reason": "projection to peak start",
+    "feedback": {
+      "enabled": true,
+      "peak_group": "peak/hot",
+      "peak_adjustment_kwh": 0.0,
+      "recovery_c_h": null,
+      "counts": {},
+      "last_peak": null,
+      "last_cycle": null
+    },
+    "soc_status": "verified",
+    "reassess_minutes": null,
+    "pv_error_kw": -1.3139128336318597
+  },
+  {
+    "time": "2026-01-11T09:00:00+08:00",
+    "demand": {
+      "Living": {
+        "temp": 24.876436759117258,
+        "trend_c_h": 0.618408195302564,
+        "mode": "cool",
+        "band": [
+          20,
+          25
+        ]
+      }
+    },
+    "period": "cheap",
+    "forecast_age_min": 0.0,
+    "conflict": false,
+    "action": {
+      "mode": "cool",
+      "zones": [
+        "Living"
+      ],
+      "reference": "Living"
+    },
+    "reason": "temperature, trend and occupied band",
+    "battery": {
+      "target_kwh": 9.94514197498233,
+      "reserve_kwh": 1.5,
+      "operating_kwh": 8.44514197498233,
+      "projected_kwh": 12.0,
+      "shortfall_kwh": 0,
+      "achievable_kwh": 12.0,
+      "residual_kwh": 0,
+      "peak_load_kwh": 15.413505930627338,
+      "power_limited_peak_import_kwh": 0.0,
+      "grid_kwh": 0,
+      "stored_from_grid_kwh": 0.0,
+      "forecast_saving": 0.0,
+      "windows": [],
+      "planned_finish": "2026-01-11T14:55:00+08:00",
+      "hard_cutoff": "2026-01-11T15:00:00+08:00",
+      "late_forecast_exception": false
+    },
+    "battery_reason": "projection to peak start",
+    "feedback": {
+      "enabled": true,
+      "peak_group": "peak/hot",
+      "peak_adjustment_kwh": 0.0,
+      "recovery_c_h": 2.6,
+      "counts": {
+        "peak/hot": 1
+      },
+      "last_peak": {
+        "date": "2026-01-10",
+        "excluded": null,
+        "required_kwh": 5.698728070258735,
+        "planned_kwh": 11.304291238035812,
+        "decision_time": "2026-01-10T14:59:00+08:00",
+        "raw_error_kwh": -5.605563167777078,
+        "start_kwh": 12.0,
+        "plan_error_kwh": -5.605563167777078,
+        "start_surplus_kwh": 6.301271929741265
+      },
+      "last_cycle": {
+        "room": "Living",
+        "mode": "cool",
+        "minutes": 15.0,
+        "preceding_advice": {
+          "epoch": 1768088700.0,
+          "mode": "cool",
+          "rooms": [
+            "Living"
+          ],
+          "reassess_minutes": 15.0
+        },
+        "temperature_change_c": 0.13330327126289632,
+        "recovery_c_h": -0.5332130850515853,
+        "excluded": "atypical or reversed temperature response"
+      }
+    },
+    "soc_status": "verified",
+    "reassess_minutes": 15.0,
+    "pv_error_kw": -1.3139128336318597
+  },
+  {
+    "time": "2026-07-10T09:00:00+08:00",
+    "demand": {
+      "Living": {
+        "temp": 18.177448576633193,
+        "trend_c_h": 2.231306948452442,
+        "mode": "heat",
+        "band": [
+          20,
+          25
+        ]
+      }
+    },
+    "period": "cheap",
+    "forecast_age_min": 0.0,
+    "conflict": false,
+    "action": null,
+    "reason": "existing proposal covers demand",
+    "battery": {
+      "target_kwh": 11.942673415640789,
+      "reserve_kwh": 1.5,
+      "operating_kwh": 10.442673415640789,
+      "projected_kwh": 1.9212231983063477,
+      "shortfall_kwh": 10.02145021733444,
+      "achievable_kwh": 11.942674528943591,
+      "residual_kwh": 0,
+      "peak_load_kwh": 11.622486406988457,
+      "power_limited_peak_import_kwh": 0.0,
+      "grid_kwh": 10.88786541016184,
+      "stored_from_grid_kwh": 10.016836177348893,
+      "forecast_saving": 4.106589801436203,
+      "windows": [
+        {
+          "start": "2026-07-10T11:00:00+08:00",
+          "end": "2026-07-10T11:15:00+08:00",
+          "grid_kwh": 0.32730960845947266
+        },
+        {
+          "start": "2026-07-10T11:15:00+08:00",
+          "end": "2026-07-10T11:30:00+08:00",
+          "grid_kwh": 0.7261203820100814
+        },
+        {
+          "start": "2026-07-10T11:30:00+08:00",
+          "end": "2026-07-10T11:45:00+08:00",
+          "grid_kwh": 0.7261203820100814
+        },
+        {
+          "start": "2026-07-10T11:45:00+08:00",
+          "end": "2026-07-10T12:00:00+08:00",
+          "grid_kwh": 0.7261203820100814
+        },
+        {
+          "start": "2026-07-10T12:00:00+08:00",
+          "end": "2026-07-10T12:15:00+08:00",
+          "grid_kwh": 0.6997501089697222
+        },
+        {
+          "start": "2026-07-10T12:15:00+08:00",
+          "end": "2026-07-10T12:30:00+08:00",
+          "grid_kwh": 0.6997501089697222
+        },
+        {
+          "start": "2026-07-10T12:30:00+08:00",
+          "end": "2026-07-10T12:45:00+08:00",
+          "grid_kwh": 0.6997501089697222
+        },
+        {
+          "start": "2026-07-10T12:45:00+08:00",
+          "end": "2026-07-10T13:00:00+08:00",
+          "grid_kwh": 0.6997501089697222
+        },
+        {
+          "start": "2026-07-10T13:00:00+08:00",
+          "end": "2026-07-10T13:15:00+08:00",
+          "grid_kwh": 0.708298554948309
+        },
+        {
+          "start": "2026-07-10T13:15:00+08:00",
+          "end": "2026-07-10T13:30:00+08:00",
+          "grid_kwh": 0.708298554948309
+        },
+        {
+          "start": "2026-07-10T13:30:00+08:00",
+          "end": "2026-07-10T13:45:00+08:00",
+          "grid_kwh": 0.708298554948309
+        },
+        {
+          "start": "2026-07-10T13:45:00+08:00",
+          "end": "2026-07-10T14:00:00+08:00",
+          "grid_kwh": 0.708298554948309
+        },
+        {
+          "start": "2026-07-10T14:00:00+08:00",
+          "end": "2026-07-10T14:15:00+08:00",
+          "grid_kwh": 0.75
+        },
+        {
+          "start": "2026-07-10T14:15:00+08:00",
+          "end": "2026-07-10T14:30:00+08:00",
+          "grid_kwh": 0.75
+        },
+        {
+          "start": "2026-07-10T14:30:00+08:00",
+          "end": "2026-07-10T14:45:00+08:00",
+          "grid_kwh": 0.75
+        },
+        {
+          "start": "2026-07-10T14:45:00+08:00",
+          "end": "2026-07-10T14:55:00+08:00",
+          "grid_kwh": 0.5
+        }
+      ],
+      "planned_finish": "2026-07-10T14:55:00+08:00",
+      "hard_cutoff": "2026-07-10T15:00:00+08:00",
+      "late_forecast_exception": false
+    },
+    "battery_reason": "projection to peak start",
+    "feedback": {
+      "enabled": true,
+      "peak_group": "peak/cold",
+      "peak_adjustment_kwh": 0.0,
+      "recovery_c_h": 2.6,
+      "counts": {},
+      "last_peak": null,
+      "last_cycle": {
+        "room": "Bedroom",
+        "mode": "heat",
+        "minutes": 15.0,
+        "preceding_advice": {
+          "epoch": 1783634400.0,
+          "mode": "heat",
+          "rooms": [
+            "Bedroom"
+          ],
+          "reassess_minutes": 15.0
+        },
+        "temperature_change_c": -0.26018164470492877,
+        "recovery_c_h": -1.040726578819715,
+        "excluded": "atypical or reversed temperature response"
+      }
+    },
+    "soc_status": "verified",
+    "reassess_minutes": 45.0,
+    "pv_error_kw": -0.3065796611807672
+  },
+  {
+    "time": "2026-07-11T09:00:00+08:00",
+    "demand": {
+      "Living": {
+        "temp": 17.077645090987716,
+        "trend_c_h": 2.4551730881651395,
+        "mode": "heat",
+        "band": [
+          20,
+          25
+        ]
+      }
+    },
+    "period": "cheap",
+    "forecast_age_min": 0.0,
+    "conflict": false,
+    "action": null,
+    "reason": "existing proposal covers demand",
+    "battery": {
+      "target_kwh": 11.942673415640789,
+      "reserve_kwh": 1.5,
+      "operating_kwh": 10.442673415640789,
+      "projected_kwh": 1.9212231983063477,
+      "shortfall_kwh": 10.02145021733444,
+      "achievable_kwh": 11.942674528943591,
+      "residual_kwh": 0,
+      "peak_load_kwh": 11.622486406988457,
+      "power_limited_peak_import_kwh": 0.0,
+      "grid_kwh": 10.88786541016184,
+      "stored_from_grid_kwh": 10.016836177348893,
+      "forecast_saving": 4.106589801436203,
+      "windows": [
+        {
+          "start": "2026-07-11T11:00:00+08:00",
+          "end": "2026-07-11T11:15:00+08:00",
+          "grid_kwh": 0.32730960845947266
+        },
+        {
+          "start": "2026-07-11T11:15:00+08:00",
+          "end": "2026-07-11T11:30:00+08:00",
+          "grid_kwh": 0.7261203820100814
+        },
+        {
+          "start": "2026-07-11T11:30:00+08:00",
+          "end": "2026-07-11T11:45:00+08:00",
+          "grid_kwh": 0.7261203820100814
+        },
+        {
+          "start": "2026-07-11T11:45:00+08:00",
+          "end": "2026-07-11T12:00:00+08:00",
+          "grid_kwh": 0.7261203820100814
+        },
+        {
+          "start": "2026-07-11T12:00:00+08:00",
+          "end": "2026-07-11T12:15:00+08:00",
+          "grid_kwh": 0.6997501089697222
+        },
+        {
+          "start": "2026-07-11T12:15:00+08:00",
+          "end": "2026-07-11T12:30:00+08:00",
+          "grid_kwh": 0.6997501089697222
+        },
+        {
+          "start": "2026-07-11T12:30:00+08:00",
+          "end": "2026-07-11T12:45:00+08:00",
+          "grid_kwh": 0.6997501089697222
+        },
+        {
+          "start": "2026-07-11T12:45:00+08:00",
+          "end": "2026-07-11T13:00:00+08:00",
+          "grid_kwh": 0.6997501089697222
+        },
+        {
+          "start": "2026-07-11T13:00:00+08:00",
+          "end": "2026-07-11T13:15:00+08:00",
+          "grid_kwh": 0.708298554948309
+        },
+        {
+          "start": "2026-07-11T13:15:00+08:00",
+          "end": "2026-07-11T13:30:00+08:00",
+          "grid_kwh": 0.708298554948309
+        },
+        {
+          "start": "2026-07-11T13:30:00+08:00",
+          "end": "2026-07-11T13:45:00+08:00",
+          "grid_kwh": 0.708298554948309
+        },
+        {
+          "start": "2026-07-11T13:45:00+08:00",
+          "end": "2026-07-11T14:00:00+08:00",
+          "grid_kwh": 0.708298554948309
+        },
+        {
+          "start": "2026-07-11T14:00:00+08:00",
+          "end": "2026-07-11T14:15:00+08:00",
+          "grid_kwh": 0.75
+        },
+        {
+          "start": "2026-07-11T14:15:00+08:00",
+          "end": "2026-07-11T14:30:00+08:00",
+          "grid_kwh": 0.75
+        },
+        {
+          "start": "2026-07-11T14:30:00+08:00",
+          "end": "2026-07-11T14:45:00+08:00",
+          "grid_kwh": 0.75
+        },
+        {
+          "start": "2026-07-11T14:45:00+08:00",
+          "end": "2026-07-11T14:55:00+08:00",
+          "grid_kwh": 0.5
+        }
+      ],
+      "planned_finish": "2026-07-11T14:55:00+08:00",
+      "hard_cutoff": "2026-07-11T15:00:00+08:00",
+      "late_forecast_exception": false
+    },
+    "battery_reason": "projection to peak start",
+    "feedback": {
+      "enabled": true,
+      "peak_group": "peak/cold",
+      "peak_adjustment_kwh": 0.0,
+      "recovery_c_h": 2.6,
+      "counts": {
+        "peak/cold": 1
+      },
+      "last_peak": {
+        "date": "2026-07-10",
+        "excluded": null,
+        "required_kwh": 8.804219520351616,
+        "planned_kwh": 12,
+        "decision_time": "2026-07-10T14:59:00+08:00",
+        "raw_error_kwh": -3.195780479648384,
+        "start_kwh": 11.968801509351533,
+        "plan_error_kwh": -3.195780479648384,
+        "start_surplus_kwh": 3.1645819889999167
+      },
+      "last_cycle": {
+        "room": "Bedroom",
+        "mode": "heat",
+        "minutes": 15.0,
+        "preceding_advice": {
+          "epoch": 1783722600.0,
+          "mode": "heat",
+          "rooms": [
+            "Bedroom"
+          ],
+          "reassess_minutes": 15.0
+        },
+        "temperature_change_c": -0.2803507043771276,
+        "recovery_c_h": -1.1214028175085105,
+        "excluded": "atypical or reversed temperature response"
+      }
+    },
+    "soc_status": "verified",
+    "reassess_minutes": 45.0,
+    "pv_error_kw": -0.3065796611807672
+  },
+  {
+    "time": "2026-10-10T09:00:00+08:00",
+    "demand": {
+      "Living": {
+        "temp": 21.581763692404824,
+        "trend_c_h": -0.02065469309533796,
+        "mode": "off",
+        "band": [
+          20,
+          25
+        ]
+      }
+    },
+    "period": "cheap",
+    "forecast_age_min": 0.0,
+    "conflict": false,
+    "action": null,
+    "reason": "occupied temperatures stable within band",
+    "battery": {
+      "target_kwh": 2.7286431294189697,
+      "reserve_kwh": 1.5,
+      "operating_kwh": 1.2286431294189697,
+      "projected_kwh": 12.0,
+      "shortfall_kwh": 0,
+      "achievable_kwh": 12.0,
+      "residual_kwh": 0,
+      "peak_load_kwh": 5.839999999999998,
+      "power_limited_peak_import_kwh": 0.0,
+      "grid_kwh": 0,
+      "stored_from_grid_kwh": 0.0,
+      "forecast_saving": 0.0,
+      "windows": [],
+      "planned_finish": "2026-10-10T14:55:00+08:00",
+      "hard_cutoff": "2026-10-10T15:00:00+08:00",
+      "late_forecast_exception": false
+    },
+    "battery_reason": "projection to peak start",
+    "feedback": {
+      "enabled": true,
+      "peak_group": "peak/mild",
+      "peak_adjustment_kwh": 0.0,
+      "recovery_c_h": null,
+      "counts": {},
+      "last_peak": null,
+      "last_cycle": null
+    },
+    "soc_status": "verified",
+    "reassess_minutes": null,
+    "pv_error_kw": -0.875941889087906
+  },
+  {
+    "time": "2026-10-11T09:00:00+08:00",
+    "demand": {
+      "Living": {
+        "temp": 21.737857754362636,
+        "trend_c_h": 0.0849488321040468,
+        "mode": "off",
+        "band": [
+          20,
+          25
+        ]
+      }
+    },
+    "period": "cheap",
+    "forecast_age_min": 0.0,
+    "conflict": false,
+    "action": null,
+    "reason": "occupied temperatures stable within band",
+    "battery": {
+      "target_kwh": 2.7286431294189697,
+      "reserve_kwh": 1.5,
+      "operating_kwh": 1.2286431294189697,
+      "projected_kwh": 12.0,
+      "shortfall_kwh": 0,
+      "achievable_kwh": 12.0,
+      "residual_kwh": 0,
+      "peak_load_kwh": 5.839999999999998,
+      "power_limited_peak_import_kwh": 0.0,
+      "grid_kwh": 0,
+      "stored_from_grid_kwh": 0.0,
+      "forecast_saving": 0.0,
+      "windows": [],
+      "planned_finish": "2026-10-11T14:55:00+08:00",
+      "hard_cutoff": "2026-10-11T15:00:00+08:00",
+      "late_forecast_exception": false
+    },
+    "battery_reason": "projection to peak start",
+    "feedback": {
+      "enabled": true,
+      "peak_group": "peak/mild",
+      "peak_adjustment_kwh": 0.0,
+      "recovery_c_h": null,
+      "counts": {
+        "peak/mild": 1
+      },
+      "last_peak": {
+        "date": "2026-10-10",
+        "excluded": null,
+        "required_kwh": 3.557091086565197,
+        "planned_kwh": 3.611472145378908,
+        "decision_time": "2026-10-10T14:59:00+08:00",
+        "raw_error_kwh": -0.054381058813711025,
+        "start_kwh": 12.0,
+        "plan_error_kwh": -0.054381058813711025,
+        "start_surplus_kwh": 8.442908913434803
+      },
+      "last_cycle": null
+    },
+    "soc_status": "verified",
+    "reassess_minutes": null,
+    "pv_error_kw": -0.875941889087906
+  }
+]

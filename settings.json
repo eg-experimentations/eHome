@@ -1,0 +1,91 @@
+{
+  "notice": "All values synthetic commissioning defaults. Rates in AUD/kWh.",
+  "plan": "Midday Saver",
+  "cheap_start": 9,
+  "peak_start": 15,
+  "peak_end": 21,
+  "rates": {
+    "cheap": 0.09,
+    "peak": 0.54,
+    "off": 0.23,
+    "flat": 0.32
+  },
+  "feed": 0.04,
+  "capacity": 12,
+  "reserve": 1.5,
+  "charge_kw": 3,
+  "discharge_kw": 4,
+  "eta_c": 0.92,
+  "eta_d": 0.94,
+  "hvac_kw": 2,
+  "base_kw": [
+    0.52,
+    0.52,
+    0.52,
+    0.52,
+    0.52,
+    0.52,
+    0.52,
+    0.52,
+    0.52,
+    0.52,
+    0.52,
+    0.52,
+    0.52,
+    0.52,
+    0.52,
+    0.52,
+    0.52,
+    1.2,
+    1.2,
+    1.2,
+    1.2,
+    0.52,
+    0.52,
+    0.52
+  ],
+  "min_on": 15,
+  "min_off": 15,
+  "override_min": 120,
+  "hysteresis": 0.55,
+  "forecast_minutes": 150,
+  "sensor_minutes": 12,
+  "soc_tolerance_pp": 0.2,
+  "late_revision_min_kwh": 0.05,
+  "feedback_enabled": true,
+  "feedback_max_kwh": 1.5,
+  "feedback_gap_min": 16,
+  "trend_minutes": 12,
+  "session_minutes": 45,
+  "thermal": {
+    "session_kwh": null,
+    "recovery_c": null,
+    "retention_hours": null,
+    "assumed_retention_hours": 1.5,
+    "assumed_recovery_c_per_hour": 2.6
+  },
+  "rooms": {
+    "Living": {
+      "hours": [
+        7,
+        23
+      ],
+      "band": [
+        20,
+        25
+      ],
+      "priority": 2
+    },
+    "Bedroom": {
+      "hours": [
+        21,
+        8
+      ],
+      "band": [
+        19,
+        25
+      ],
+      "priority": 1
+    }
+  }
+}
