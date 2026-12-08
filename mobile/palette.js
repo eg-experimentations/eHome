@@ -5,6 +5,8 @@ export const palette = {
   limestone: "#f1e5d4",
   muted: "#c2b5a5",
   terracotta: "#ed9e80",
+  clayShade: "#402c25",
+  oliveShade: "#2e3327",
   amber: "#efbe69",
   olive: "#b3c77d",
   stone: "#c2b4a1",

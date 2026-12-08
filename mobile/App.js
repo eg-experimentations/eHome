@@ -378,8 +378,9 @@ export default function App() {
               ...between,
               gap: 7,
               paddingVertical: 10,
-              paddingHorizontal: 3,
-              backgroundColor: hovered ? "#322923" : "transparent",
+              paddingHorizontal: compact ? 3 : 10,
+              borderRadius: compact ? 0 : 8,
+              backgroundColor: hovered ? "#39342c" : !compact && allow.includes(name) ? palette.oliveShade : "transparent",
               borderBottomWidth: 1,
               borderColor: "#39322b",
             })}
@@ -392,7 +393,7 @@ export default function App() {
                   borderRadius: 10,
                 }}
               >
-                <Icon size={18} color={palette.stone} />
+                <Icon size={18} color={!compact && allow.includes(name) ? palette.olive : palette.stone} />
               </View>
               <View>
                 <T size={14} bold>
@@ -539,11 +540,11 @@ export default function App() {
             </View>
           </View>
         ))}
-        <Activity names={rooms.map(r=>r[0])} intervals={activityIntervals()}/>
         <T size={12} color={C.muted}>
           Solid lines show observations. Dashed lines show forecasts. Amber
           shading marks the 15:00–21:00 peak.
         </T>
+        <Activity names={rooms.map(r=>r[0])} intervals={activityIntervals()}/>
       </>
     );
   }
@@ -613,14 +614,12 @@ export default function App() {
             {tab === "Energy" && (shared ? <SharedHistory page={tab}/> : <EnergyPage now={now} DayPick={DayPick}/>)}
             {tab === "Rooms" && (
               <View style={card}>
-                <Head
-                  title={"Rooms · " + allow.length + " eligible"}
-                  link="Edit selection"
-                  onPress={() => {
-                    D([...selected]);
-                    S("select");
-                  }}
-                />
+                <View style={{...between,flexWrap:"wrap",gap:8}}>
+                  <T bold size={18}>{"Rooms · " + allow.length + " eligible"}</T>
+                  <Btn label="Edit selection" style={{backgroundColor:palette.clayShade,minHeight:44,paddingHorizontal:14}} onPress={()=>{D([...selected]);S("select");}}>
+                    <SlidersHorizontal size={16} color={palette.terracotta}/><T bold color={palette.terracotta}>Edit selection</T>
+                  </Btn>
+                </View>
                 <View style={{...between,gap:12,paddingVertical:10}}>
                   <View style={{gap:3}}><Label>MAIN ZONE</Label><T bold>{mainZone || "None selected"}</T></View>
                   <Btn label="Change main zone" disabled={!selected.length} style={outline} onPress={()=>S("mainZone")}>
@@ -830,10 +829,10 @@ export default function App() {
                             : [...draft, n],
                         )
                       }
-                      style={{ ...between, ...outline }}
+                      style={{...between,minHeight:44,backgroundColor:draft.includes(n)?palette.oliveShade:"transparent"}}
                     >
                       <T>{n}</T>
-                      <T bold color={palette.olive}>
+                      <T bold color={draft.includes(n)?palette.olive:C.muted}>
                         {draft.includes(n) ? "✓ Eligible" : "Excluded"}
                       </T>
                     </Btn>
