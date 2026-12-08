@@ -49,6 +49,8 @@ import {
   Info,
 } from "lucide-react-native";
 import { ControllerStatus } from "./ControllerStatus";
+import { Activity } from "./Activity";
+import { sharedEnabled, SharedHistory } from "./SharedHistory";
 import { EnergyPage } from "./EnergyPage";
 import { EnergyToday, PowerScene } from "./EnergyView";
 import { House, Mark, Chart, seriesColors } from "./Visuals";
@@ -249,7 +251,7 @@ export default function App() {
   const { width } = useWindowDimensions(),
     wide = width >= 970,
     split = width >= 740;
-  const [tab, setTab] = useState("Overview"),
+  const [tab, setTab] = useState(sharedEnabled ? "Energy" : "Overview"),
     [sheet, S] = useState(""),
     [mode, M] = useState("Default"),
     [selected, Sel] = useState(["Living room", "Main bedroom", "Study"]),
@@ -441,6 +443,22 @@ export default function App() {
       </>
     );
   }
+  function activityIntervals() {
+    const end = day ? 1440 : now;
+    return Object.fromEntries(rooms.map(([name],i)=>{
+      const runs = i===0 ? [[565,600],[735,760]] : i===2 ? [[550,570]] : [];
+      let previous=0;
+      const intervals=[];
+      for (const [a,b] of runs) {
+        if (a>=end) break;
+        intervals.push([previous,a,"off"],[a,Math.min(b,end),"cool"]);
+        previous=Math.min(b,end);
+      }
+      if (previous<end) intervals.push([previous,end,"off"]);
+      if (!day && planRoom===name) intervals.push([990,1020,"planned"]);
+      return [name,intervals];
+    }));
+  }
   function history() {
     const point = sample(cursor, day);
     return (
@@ -519,64 +537,9 @@ export default function App() {
                   ))}
               </View>
             </View>
-            {k === "temperature" && (
-              <View style={{ gap: 5 }}>
-                <Label>AC ACTIVITY · {rooms[room][0].toUpperCase()}</Label>
-                <View
-                  style={{
-                    height: 12,
-                    borderRadius: 4,
-                    backgroundColor: "#373026",
-                  }}
-                >
-                  {(room === 0
-                    ? [
-                        [565, 600],
-                        [735, 760],
-                      ]
-                    : room === 2
-                      ? [[550, 570]]
-                      : []
-                  ).map(([a, b]) => (
-                    <View
-                      key={a}
-                      style={{
-                        position: "absolute",
-                        left: a / 14.4 + "%",
-                        width: (b - a) / 14.4 + "%",
-                        height: 12,
-                        backgroundColor: palette.olive,
-                      }}
-                    />
-                  ))}
-                  {!day && planRoom === rooms[room][0] && (
-                    <View
-                      style={{
-                        position: "absolute",
-                        left: "68.75%",
-                        width: "2.08%",
-                        height: 12,
-                        borderWidth: 1,
-                        borderStyle: "dashed",
-                        borderColor: palette.terracotta,
-                      }}
-                    />
-                  )}
-                </View>
-                <T size={12} color={C.muted}>
-                  {room === 0
-                    ? "Observed cooling 09:25–10:00 and 12:15–12:40."
-                    : room === 2
-                      ? "Observed cooling 09:10–09:30."
-                      : "No observed cooling cycles."}{" "}
-                  {!day && planRoom === rooms[room][0]
-                    ? "Proposed 16:30–17:00."
-                    : ""}
-                </T>
-              </View>
-            )}
           </View>
         ))}
+        <Activity names={rooms.map(r=>r[0])} intervals={activityIntervals()}/>
         <T size={12} color={C.muted}>
           Solid lines show observations. Dashed lines show forecasts. Amber
           shading marks the 15:00–21:00 peak.
@@ -584,6 +547,7 @@ export default function App() {
       </>
     );
   }
+  const shared = sharedEnabled && ["Energy","History & plan","Reports"].includes(tab);
   const incident = incidents[issue];
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
@@ -602,13 +566,13 @@ export default function App() {
           >
             <View style={{ ...row, gap: 8 }}>
               <Mark size={26} />
-              <T size={15} bold>E Home</T>
+              <T size={15} bold>eHome</T>
               <ChevronRight size={13} color={C.muted} />
               <T bold size={13}>
                 {tab}
               </T>
             </View>
-            <View><Pill tone="amber">Demo data</Pill></View>
+            <View><Pill tone="amber">{shared ? "Shared history" : "Demo data"}</Pill></View>
           </View>
           <ScrollView
             key={logPage || tab}
@@ -628,13 +592,13 @@ export default function App() {
               <View style={{ gap: 3 }}>
                 <View style={{ ...row, gap: 5 }}>
                   <MapPin size={12} color={C.muted} />
-                  <Label>PERTH · {dateName(0).toUpperCase()}</Label>
+                  <Label>{shared ? "PERTH · HOUSEHOLD" : "PERTH · "+dateName(0).toUpperCase()}</Label>
                 </View>
                 <T size={wide ? 35 : 28} bold style={{ letterSpacing: -1.25 }}>
                   {tab === "Overview" ? "Household overview" : logPage || tab}
                 </T>
                 <T size={13} color={tab === "Overview" ? powerColors.battery : C.muted}>
-                  {tab === "Overview" ? (power.battery < 0 ? "Charging" : "Discharging")+" · "+clock(now)+" AWST" : logPage ? "Reports" : hints[tab]}
+                  {tab === "Overview" ? (power.battery < 0 ? "Charging" : "Discharging")+" · "+clock(now)+" AWST" : shared ? "Household archive" : logPage ? "Reports" : hints[tab]}
                 </T>
               </View>
               {tab === "Overview" && <Btn onPress={edit} style={{ ...outline, padding: 10 }}>
@@ -646,7 +610,7 @@ export default function App() {
               </Btn>}
             </View>
             {tab === "Overview" && <>{overview()}<ControllerStatus/></>}
-            {tab === "Energy" && <EnergyPage now={now} DayPick={DayPick}/>}
+            {tab === "Energy" && (shared ? <SharedHistory page={tab}/> : <EnergyPage now={now} DayPick={DayPick}/>)}
             {tab === "Rooms" && (
               <View style={card}>
                 <Head
@@ -666,7 +630,7 @@ export default function App() {
                 {roomsList(false)}
               </View>
             )}
-            {tab === "History & plan" && history()}
+            {tab === "History & plan" && (shared ? <SharedHistory page={tab}/> : history())}
             {tab === "Reports" && (
               <View style={card}>
                 {!logPage && ["Daily cost log","Incident log"].map(name=>
@@ -677,7 +641,8 @@ export default function App() {
                 {logPage && <Btn label="Back to Reports" onPress={()=>setLogPage(null)} style={{alignSelf:"flex-start"}}>
                   <ChevronLeft size={16} color={C.muted}/><T>Reports</T>
                 </Btn>}
-                {logPage === "Daily cost log" && <>
+                {shared && logPage && <SharedHistory page={logPage}/>}
+                {!shared && logPage === "Daily cost log" && <>
                 <T size={13} color={C.muted}>Grid imports less export credits · AUD · excludes daily supply charges</T>
                 {reports.map((r,i) => (
                   <Btn key={i} label={"Open cost report for "+dateName(i)} onPress={()=>{setReportDay(i);S("dailyReport");}}
@@ -688,7 +653,7 @@ export default function App() {
                   </Btn>
                 ))}
                 </>}
-                {logPage === "Incident log" && <>
+                {!shared && logPage === "Incident log" && <>
                 <View style={row}>
                   {["All", "Unacknowledged", "Acknowledged"].map((n) => (
                     <Btn

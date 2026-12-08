@@ -244,6 +244,30 @@ async def async_setup(hass, config):
             memory=working
             hass.states.async_set("sensor.perth_household_advice",d["reason"],d)
             hass.bus.async_fire("perth_household_decision",d)
+            if "ehome_history" in config:
+                problems = []
+                if d["soc_status"] not in ("verified","awaiting second SOC sample"):
+                    problems.append(d["soc_status"])
+                if d["aircon_status"] == "unconfirmed":
+                    problems.append("Aircon command unconfirmed")
+                if s["contact_bad"]:
+                    problems.append("Mapped contact open or unavailable")
+                zones = {}
+                for name, flag in s["zone_observations"].items():
+                    if s["running_mode"] == "off" or flag in ("off","closed"):
+                        zones[name] = "off"
+                    elif flag in ("open","on"):
+                        zones[name] = s["running_mode"]
+                    else:
+                        zones[name] = None
+                rates = {band: c["rates"]["flat" if c["plan"]=="A1" else band]
+                         for band in ("cheap","peak","off")}
+                hass.bus.async_fire("ehome_household_observation", {
+                    "at": int(stamp(s["time"]).timestamp()),
+                    "power": {key:s.get(key) for key in ("pv","load","grid","battery","soc","ev")},
+                    "rooms": zones, "incidents": problems,
+                    "tariff": {**rates, **{key:c[key] for key in ("feed","cheap_start","peak_start","peak_end")}}
+                })
     watched={mapping[key] for key in ("system","myzone","timer_on","timer_off","override")}
     for room in mapping["rooms"].values():
         watched.update((room["climate"],room["open"]))

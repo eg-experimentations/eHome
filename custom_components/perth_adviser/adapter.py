@@ -109,7 +109,7 @@ def snapshot(t, get, mapping, c, weather, weather_issued):
     active_rooms=[n for n,v in flags.items() if v in ("on","open")] if all(
         v in ("on","open","off","closed") for v in flags.values()) else []
     return dict(time=t.isoformat(),**power,rooms=rooms,forecast=forecast,mode=main.state if main else None,
-                contact_bad=contact_bad,contact_changed=contact_changed,running_mode=running,active_rooms=active_rooms,
+                contact_bad=contact_bad,contact_changed=contact_changed,running_mode=running,active_rooms=active_rooms, zone_observations=flags,
                 observed_since=main.last_changed.isoformat() if main else None,
                 controls=controls if main else None,timer=active,manual=unknown_guard or value(mapping["override"])=="on",
                 myzone_capable=capable,telemetry_times=timestamps)

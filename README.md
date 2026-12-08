@@ -73,3 +73,25 @@ The replay's cost is imports less export credit, excluding fixed daily charges. 
 
 The handover reports Windows verification of direct e-zone zone target, open/close, MyZone, off-timer setup/cancellation, mode and fan-speed changes and readback. It also records AlphaESS cloud reads and an SOC match with the app. The measured fixture reproduces a separate 89.6% snapshot. The tests exercise the engine, replay, mapping, and integration entry point with simulated HA services. Actual Pi loading, entity exposure, forecast freshness and household thermal response require observation. Physical start/stop, timer expiry and any future inverter schedule write need separately controlled tests. No Pi deployment or equipment changes were made here.
 
+
+## Shared household history
+
+The optional `ehome_history` Home Assistant integration archives observed power, SOC, room activity and incident reasons to Firestore. A durable local queue retries failed uploads. Daily import costs and export credits are estimated from grid readings and the tariffs recorded at observation time. Missing intervals over six minutes are excluded. No synthetic readings are published.
+
+Copy both custom components to Home Assistant. Configure the HA process with Google Application Default Credentials for an identity with Firestore data access in e-home-fecbe (for example roles/datastore.user). Keep credentials outside the repository and web directory. Only the server accesses Firestore. Each signed-in resident on this single-household Home Assistant instance can read the archive. Remote access uses the resident's existing HA session.
+
+Add to configuration.yaml:
+
+```yaml
+ehome_history:
+  project: e-home-fecbe
+  household: perth
+panel_custom:
+  - name: ehome-panel
+    sidebar_title: eHome
+    sidebar_icon: mdi:home
+    url_path: ehome
+    module_url: /local/ehome/ehome-panel.js
+```
+
+Build the panel in mobile with EHOME_HA_PANEL=1 in the build environment, then run npm run export:web -- --output-dir dist-ha. Copy the contents of dist-ha and ehome-panel.js into /config/www/ehome and restart HA. The panel uses each resident's authenticated session to request one Perth date. In the local integration preview, use /?history=shared with the configured HA bridge. Energy, Daily cost log, Incident log and AC activity read from the archive. Other preview screens use demo data. History begins once the integration is collecting. Active-zone sensors and measured HVAC activity provide room-level observations; unknown states appear as gaps.

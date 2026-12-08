@@ -1,0 +1,11 @@
+{
+  "domain": "ehome_history",
+  "name": "eHome shared history",
+  "version": "0.1.0",
+  "dependencies": ["http"],
+  "after_dependencies": ["perth_adviser"],
+  "documentation": "https://github.com/eg-experimentations/eHome",
+  "codeowners": [],
+  "iot_class": "cloud_push",
+  "requirements": ["google-cloud-firestore==2.21.0"]
+}

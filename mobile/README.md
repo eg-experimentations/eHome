@@ -1,4 +1,4 @@
-# E Home · household app preview
+# eHome · household app preview
 
 Open http://127.0.0.1:4173 on the Windows machine running the preview. The demo opens on 8 December at 13:40 Perth time and advances one simulated minute every 15 seconds. Use Pause demo clock on Overview to freeze a reading.
 
@@ -26,3 +26,5 @@ Add an **Aircon energy** panel in History with a live kW readout, a stacked sour
 
 
 For the read-only Home Assistant integration preview, run python preview.py in this directory and open http://127.0.0.1:4174/?controller=1. Supply HA_URL (the trusted installation base URL) and HA_TOKEN via the server environment. Only the Python process uses the token. Overview reads the latest decision from sensor.perth_household_advice on opening and every 30 seconds while visible. The displayed update time comes from Home Assistant. Energy, rooms, history, logs and comfort controls still use the demo. Use the Reports directory to open the daily cost or incident log.
+
+For the shared archive use the Home Assistant panel or the configured preview with ?history=shared. Energy and Reports read household observations. In History & plan, the full-width AC activity dropdown selects all room timelines or one room. See the repository README for Firestore and panel setup. Use a server-only database with direct mobile/web Firestore access denied. The panel authenticates through Home Assistant.
