@@ -60,6 +60,7 @@ def snapshot(t, get, mapping, c, weather, weather_issued):
         present=value(spec["presence"])
         opened=value(spec["open"]) if spec["open"] else (obj.state if obj else None)
         rooms[n]=dict(temp=celsius(a.get("current_temperature"),mapping.get("climate_unit","°C")),
+                      setpoint=celsius(a.get("temperature"),mapping.get("climate_unit","°C")),
                       occupied={"on":True,"off":False}.get(present))
         knobs[n]=[opened,a.get("temperature")]
     timers=[value(mapping[k]) for k in ("timer_on","timer_off")]

@@ -1,7 +1,7 @@
 """Numeric dry-run policy. All energy flows are AC kWh except stored energy."""
 from datetime import datetime, timedelta, timezone
 from math import isfinite
-from . import feedback
+from . import feedback, pacing
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 try:
@@ -23,6 +23,10 @@ def number(v):
         return v if isfinite(v) else None
     except (TypeError, ValueError):
         return None
+
+
+def user_summer_target(t, room, config):
+    return t.month in (12, 1, 2) and room == config.get("main_zone", "Living")
 
 
 def period(t, c):
@@ -108,6 +112,14 @@ def plan(t, e, rows, c, *, late_grid_kwh=0., grid_enabled=True):
         lo, hi = 0., c["charge_kw"]*pre[i][1]
         if late:
             hi = min(hi, late_grid_kwh)
+        requests[i] = hi
+        full, _ = project(requests)
+        if full < min(target,c["capacity"])-1e-7:
+            if full <= before+1e-7:
+                del requests[i]
+            elif late:
+                late_grid_kwh -= hi
+            continue
         for _ in range(18):
             mid = (lo+hi)/2
             requests[i] = mid
@@ -294,11 +306,14 @@ def evaluate(s, c, memory):
                 trend = prev[2]
         memory["temps"][name] = [sec,temp,trend]
         lo,hi = r["band"]
+        user_target = number(v.get("setpoint")) if user_summer_target(t,name,c) else None
+        cool_target = hi-c["hysteresis"] if user_target is None else user_target
+        cooling_here = shadow["mode"]=="cool" and (user_target is None or name in shadow["zones"])
         estimate = temp+trend*c["trend_minutes"]/60
         mode = "off"
         if temp < lo or estimate < lo or (shadow["mode"]=="heat" and temp<lo+c["hysteresis"]):
             mode="heat"
-        elif temp > hi or estimate > hi or (shadow["mode"]=="cool" and temp>hi-c["hysteresis"]):
+        elif temp > hi or estimate > hi or (cooling_here and temp>cool_target):
             mode="cool"
         elif outlook and period(t,c)=="cheap" and 0 < c["peak_start"]-t.hour-t.minute/60 <= retention:
             peak_at = t.replace(hour=c["peak_start"],minute=0,second=0,microsecond=0)
@@ -307,7 +322,10 @@ def evaluate(s, c, memory):
                 mode="cool"
             elif hot < lo-3 and temp < lo+c["hysteresis"]:
                 mode="heat"
-        demands[name] = dict(temp=temp,trend_c_h=trend,mode=mode,band=[lo,hi])
+        if mode=="cool" and user_target is not None and max(temp,estimate)<=user_target:
+            mode="off"
+        demands[name] = dict(temp=temp,trend_c_h=trend,mode=mode,band=[lo,hi],cool_target=cool_target,
+                             user_cooling_target=user_target)
         if mode != "off":
             ranked.append((r["priority"],name,mode))
     ranked.sort(reverse=True)
@@ -318,7 +336,9 @@ def evaluate(s, c, memory):
     conflict = len({m for _,_,m in ranked})>1
     review_due = sec >= memory.get("review_at", float("inf"))
     if review_due and mode == shadow["mode"] and mode != "off" and all(
-        demands[n]["band"][0] <= demands[n]["temp"] <= demands[n]["band"][1] for n in zones
+        demands[n]["band"][0] <= demands[n]["temp"] <= demands[n]["band"][1]
+        and (mode!="cool" or demands[n]["user_cooling_target"] is None
+             or demands[n]["temp"]<=demands[n]["cool_target"]) for n in zones
     ):
         desired = dict(mode="off",zones=[],reference=None)
         mode = "off"
@@ -326,6 +346,40 @@ def evaluate(s, c, memory):
     reason = "occupied temperatures stable within band" if demands else "no occupied temperature available"
     locked = (sec < memory.get("override_until",0) or s.get("manual") or s.get("timer")
               or actual is None or (actual!="off" and not s.get("sim_owned")))
+    pace=None
+    if period(t,c)=="peak" and c.get("pacing",{}).get("enabled",True) and not locked:
+        slot=t.replace(minute=t.minute//15*15,second=0,microsecond=0)
+        clock=memory.setdefault("peak_pacing",{})
+        valid=soc_status=="verified" and bool(outlook)
+        if valid and clock.get("date")!=str(t.date()):
+            end=t.replace(hour=c["peak_end"],minute=0,second=0,microsecond=0)
+            clock.update(date=str(t.date()),energy=soc*c["capacity"]/100,hours=(end-t).total_seconds()/3600)
+        if valid and clock.get("slot")==slot.isoformat() and all(n in demands for n in shadow["zones"]):
+            desired=shadow
+            pace=clock["decision"]
+        elif valid:
+            # Evaluate the actual first partial quarter when recovering from a missed tick.
+            _,horizon=forecast_rows(t,s,c,0,slot+timedelta(minutes=15))
+            learned=feedback.estimate(learning,f"cycle/{zones[0]}/{mode}") if zones else None
+            rate=feedback.bounded(learned,.5*recovery,1.5*recovery) if learned else recovery
+            pace=(pacing.choose(t,s,c,demands,desired,soc,rate,clock,horizon,flow,occupied)
+                  if desired["mode"]!="off" else dict(run=False,reason="no occupied demand"))
+            if not pace["run"]:
+                desired=dict(mode="off",zones=[],reference=None)
+            clock.update(slot=slot.isoformat(),decision=pace)
+        else:
+            clock.pop("slot",None)
+            pace=dict(run=None,reason="comfort fallback: SOC or forecast unavailable")
+        mode,zones=desired["mode"],desired["zones"]
+    elif locked:
+        memory.pop("peak_pacing",None)
+    daily=None
+    if "runtime_ledger" in s and not locked:
+        from .day_plan import choose
+        daily=choose(t,s,c,demands,desired,age,recovery,soc if soc_status=="verified" else None,elapsed)
+        if daily["deferred"]:
+            desired=dict(mode="off",zones=[],reference=None)
+            mode,zones="off",[]
     if locked:
         reason = "manual control, timer, unavailable system or existing physical session"
     elif mode != shadow["mode"] and elapsed < (c["min_off"] if shadow["mode"]=="off" else c["min_on"]):
@@ -350,7 +404,7 @@ def evaluate(s, c, memory):
             recovery = feedback.bounded(learned_rate,.5*recovery,1.5*recovery)
         v = demands[zones[0]]
         lo, hi = v["band"]
-        gap = max(lo+c["hysteresis"]-v["temp"],0) if mode=="heat" else max(v["temp"]-hi+c["hysteresis"],0)
+        gap = max(lo+c["hysteresis"]-v["temp"],0) if mode=="heat" else max(v["temp"]-v["cool_target"],0)
         duration = max(c["min_on"], min(duration,60*gap/recovery))
         if period(t,c)=="off" and t.hour<c["cheap_start"] and (s.get("pv") or 0)<c["hvac_kw"]:
             duration = min(duration,max(c["min_on"],20))
@@ -359,6 +413,12 @@ def evaluate(s, c, memory):
         duration = max(0,(memory["review_at"]-sec)/60)
     if not run:
         memory.pop("review_at",None)
+    if run and pace and pace["run"] is not None:
+        duration=(slot+timedelta(minutes=15)-t).total_seconds()/60
+    if pace and pace["run"] is not None and reason!="minimum equipment interval":
+        reason=pace["reason"]
+    if daily and daily["deferred"] and reason!="minimum equipment interval":
+        reason="daily comfort and electricity plan prefers a pause"
     if action:
         learning.pop("pending_session",None)
         if action["mode"] in ("heat","cool"):
@@ -396,7 +456,6 @@ def evaluate(s, c, memory):
                               peak_adjustment_kwh=bias,recovery_c_h=recovery if run else None,
                               counts={k:len(v) for k,v in learning.get("history",{}).items()},
                               last_peak=learning.get("last_peak"),last_cycle=learning.get("last_cycle")),
-                soc_status=soc_status, reassess_minutes=duration if run else None,
+                daily_runtime_plan=daily,peak_pacing=pace,soc_status=soc_status, reassess_minutes=duration if run else None,
                 pv_error_kw=(s["pv"]-s["forecast"]["hours"][t.replace(minute=0,second=0,microsecond=0).isoformat()]["pv"]
                              if rows and s.get("pv") is not None else None))
-

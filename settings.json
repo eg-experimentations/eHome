@@ -1,5 +1,8 @@
 {
   "notice": "All values synthetic commissioning defaults. Rates in AUD/kWh.",
+  "automatic_aircon": true,
+  "main_zone": "Living",
+  "daily_aircon_hours": 7,
   "plan": "Midday Saver",
   "cheap_start": 9,
   "peak_start": 15,
@@ -57,6 +60,13 @@
   "feedback_gap_min": 16,
   "trend_minutes": 12,
   "session_minutes": 45,
+  "pacing": {
+    "enabled": true,
+    "thermal_leak_per_hour": 0.09,
+    "comfort_priority_c": 0.9,
+    "early_deficit_weight": 0.5,
+    "import_weight": 0.35
+  },
   "thermal": {
     "session_kwh": null,
     "recovery_c": null,

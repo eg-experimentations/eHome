@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "E Home",
+    "slug": "current-household",
+    "version": "0.1.0",
+    "orientation": "default",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.egexperimentations.currenthousehold"
+    },
+    "web": { "bundler": "metro", "output": "single" }
+  }
+}

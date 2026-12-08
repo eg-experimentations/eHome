@@ -168,3 +168,29 @@ class Acceptance(unittest.TestCase):
         self.assertGreater(results["summer"]["cool_h"],0)
         self.assertEqual(results["mild"]["starts"],0)
 
+
+class SummerSetpoint(unittest.TestCase):
+    def test_room_target_does_not_lower_start_threshold(self):
+        for month in (12,1,2):
+            for temp,expected in ((24.8,"off"),(25.2,"cool")):
+                s=scene(temp,T.replace(month=month))
+                s["rooms"]["Living"]["setpoint"]=22
+                result=evaluate(s,C,{})
+                self.assertEqual(result["demand"]["Living"]["mode"],expected)
+
+    def test_active_zone_uses_selected_target_until_reached(self):
+        for temp,expected in ((24.2,"cool"),(23.0,"off")):
+            s=scene(temp,T.replace(month=1))
+            s.update(mode="cool",sim_owned=True)
+            s["rooms"]["Living"]["setpoint"]=23
+            memory={"shadow":{"mode":"cool","zones":["Living"],"reference":None},"review_at":0}
+            result=evaluate(s,C,memory)
+            self.assertEqual(memory["shadow"]["mode"],expected)
+            self.assertEqual(result["demand"]["Living"]["cool_target"],23)
+
+    def test_other_seasons_and_rooms(self):
+        for name,month in (("Living",3),("Bedroom",1)):
+            s=scene(26,T.replace(month=month))
+            s["rooms"]={name:dict(temp=26,occupied=True,setpoint=22)}
+            d=evaluate(s,C,{})
+            self.assertIsNone(d["demand"][name]["user_cooling_target"])

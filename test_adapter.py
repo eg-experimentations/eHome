@@ -14,7 +14,7 @@ class IntegrationDryRun(unittest.IsolatedAsyncioTestCase):
     async def test_setup_poll_manual_event_and_restart(self):
         directory=Path(self.enterContext(tempfile.TemporaryDirectory()))/"perth_adviser"
         directory.mkdir()
-        (directory/"settings.json").write_text(json.dumps(sim.C))
+        (directory/"settings.json").write_text(json.dumps(dict(sim.C,automatic_aircon=False)))
         mapping=json.loads((sim.ROOT/"mapping.json").read_text())
         mapping.update(system="synthetic.main",weather="synthetic.weather",solar_config_entry="fixture",
                        solar_update_entity="synthetic.pvtime")

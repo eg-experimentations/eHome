@@ -45,6 +45,7 @@
       "last_peak": null,
       "last_cycle": null
     },
+    "peak_pacing": null,
     "soc_status": "verified",
     "reassess_minutes": null,
     "pv_error_kw": -1.3139128336318597
@@ -53,8 +54,8 @@
     "time": "2026-01-11T09:00:00+08:00",
     "demand": {
       "Living": {
-        "temp": 24.876436759117258,
-        "trend_c_h": 0.618408195302564,
+        "temp": 25.027000972957335,
+        "trend_c_h": 0.604230193589899,
         "mode": "cool",
         "band": [
           20,
@@ -103,31 +104,32 @@
       "last_peak": {
         "date": "2026-01-10",
         "excluded": null,
-        "required_kwh": 5.698728070258735,
+        "required_kwh": 5.724139909666049,
         "planned_kwh": 11.304291238035812,
         "decision_time": "2026-01-10T14:59:00+08:00",
-        "raw_error_kwh": -5.605563167777078,
+        "raw_error_kwh": -5.580151328369763,
         "start_kwh": 12.0,
-        "plan_error_kwh": -5.605563167777078,
-        "start_surplus_kwh": 6.301271929741265
+        "plan_error_kwh": -5.580151328369763,
+        "start_surplus_kwh": 6.275860090333951
       },
       "last_cycle": {
         "room": "Living",
         "mode": "cool",
         "minutes": 15.0,
         "preceding_advice": {
-          "epoch": 1768088700.0,
+          "epoch": 1768087800.0,
           "mode": "cool",
           "rooms": [
             "Living"
           ],
           "reassess_minutes": 15.0
         },
-        "temperature_change_c": 0.13330327126289632,
-        "recovery_c_h": -0.5332130850515853,
+        "temperature_change_c": 0.1173977175010279,
+        "recovery_c_h": -0.4695908700041116,
         "excluded": "atypical or reversed temperature response"
       }
     },
+    "peak_pacing": null,
     "soc_status": "verified",
     "reassess_minutes": 15.0,
     "pv_error_kw": -1.3139128336318597
@@ -274,6 +276,7 @@
         "excluded": "atypical or reversed temperature response"
       }
     },
+    "peak_pacing": null,
     "soc_status": "verified",
     "reassess_minutes": 45.0,
     "pv_error_kw": -0.3065796611807672
@@ -432,6 +435,7 @@
         "excluded": "atypical or reversed temperature response"
       }
     },
+    "peak_pacing": null,
     "soc_status": "verified",
     "reassess_minutes": 45.0,
     "pv_error_kw": -0.3065796611807672
@@ -482,6 +486,7 @@
       "last_peak": null,
       "last_cycle": null
     },
+    "peak_pacing": null,
     "soc_status": "verified",
     "reassess_minutes": null,
     "pv_error_kw": -0.875941889087906
@@ -544,6 +549,7 @@
       },
       "last_cycle": null
     },
+    "peak_pacing": null,
     "soc_status": "verified",
     "reassess_minutes": null,
     "pv_error_kw": -0.875941889087906

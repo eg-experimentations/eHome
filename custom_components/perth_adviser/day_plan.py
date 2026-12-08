@@ -1,0 +1,161 @@
+"""Allocate the remaining daily HVAC minutes across occupied Perth hours."""
+from datetime import timedelta
+
+from .engine import number, occupied, period
+
+
+def allocate(now, snapshot, config, ledger, demands, zones):
+    hour = now.replace(minute=0, second=0, microsecond=0)
+    used = ledger["hour_seconds"] / 60
+    remaining = max(0, config.get("daily_aircon_hours", 7) * 60 - ledger["seconds"] / 60)
+    rooms = config["rooms"]
+    forecast = snapshot.get("forecast", {})
+    age = snapshot.get("runtime_forecast_age")
+    hourly = forecast.get("hours", {}) if age is not None and 0 <= age <= config["forecast_minutes"] else {}
+    recovery = max(.1, config["thermal"]["assumed_recovery_c_per_hour"])
+    leak = config.get("pacing", {}).get("thermal_leak_per_hour", .09)
+    # Need is expressed in whole-system minutes. Multiple zones share the plant.
+    needs = []
+    weights = []
+    for offset in range(24 - now.hour):
+        at = hour + timedelta(hours=offset)
+        present = [room for name, room in rooms.items() if occupied(
+            room, at, snapshot["rooms"].get(name, {}).get("occupied") if offset == 0 else None)]
+        weather = hourly.get(at.isoformat(), {})
+        outside = number(weather.get("out"))
+        load = 0.
+        for room in present:
+            low, high = room["band"]
+            if outside is None:
+                load += .35
+            else:
+                load += leak * max(0, low - outside, outside - high) / recovery
+        need = min(60., max(10., 60 * load)) if present else 0.
+        # Surplus PV lowers the effective price of the next HVAC kWh.
+        pv = max(0, number(weather.get("pv")) or 0)
+        surplus = max(0, pv - config["base_kw"][at.hour])
+        grid_share = max(0, 1 - surplus / max(.01, config["hvac_kw"]))
+        price = config["rates"][period(at, config)] * grid_share
+        peak = max(.01, max(config["rates"].values()))
+        needs.append(need)
+        weights.append(need / (1 + price / peak))
+    future = sum(needs[1:])
+    # Include minutes already spent this hour so repeated polls cannot replenish the allowance.
+    pool = remaining + used
+    share = pool * weights[0] / sum(weights) if sum(weights) else 0
+    normal = max(share, pool - future)
+    urgent = any(max(demands[n]["band"][0] - demands[n]["temp"],
+                     demands[n]["temp"] - demands[n]["band"][1]) >=
+                 config.get("pacing", {}).get("comfort_priority_c", .9) for n in zones if n in demands)
+    if urgent and needs[0]:
+        normal += config["min_on"]
+    # Keep a startable cycle for later occupancy when today's budget is tight.
+    reserve = config["min_on"] if future else 0.
+    minutes = max(0., min(remaining - reserve, normal - used)) if needs[0] else 0.
+    return dict(protected_minutes=reserve, hourly_allowance_minutes=round(minutes, 3),
+                hour_used_minutes=round(used, 3), urgent=urgent,
+                forecast_hours=sum(1 for i in range(len(needs)) if
+                                   number(hourly.get((hour+timedelta(hours=i)).isoformat(), {}).get("out")) is not None))
+
+def compare_choices(now, snapshot, config, ledger, mode, zones, age, recovery, verified_soc):
+    """Compare a run and a pause under the same daily budget through Perth midnight."""
+    if age is None or not 0 <= age <= config["forecast_minutes"] or not zones:
+        return None
+    from .engine import flow
+    hours = snapshot.get("forecast", {}).get("hours", {})
+    temperatures = {n: number(snapshot["rooms"].get(n, {}).get("temp")) for n in config["rooms"]}
+    temperatures = {n: v for n, v in temperatures.items() if v is not None}
+    rows = []
+    at = now
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    first_end = min(midnight, now + timedelta(minutes=max(30, config["min_on"] if
+                    snapshot["mode"] == "off" else config["min_off"])))
+    while at < midnight:
+        hour = at.replace(minute=0,second=0,microsecond=0)
+        w = hours.get(hour.isoformat(), {})
+        out, pv = number(w.get("out")), number(w.get("pv"))
+        if out is None or pv is None or pv < 0:
+            return None
+        end = min(midnight, hour+timedelta(hours=1), at+timedelta(minutes=15))
+        if at < first_end < end:
+            end = first_end
+        present = [n for n in temperatures if occupied(config["rooms"][n],at,
+                   snapshot["rooms"][n].get("occupied") if at < first_end else None)]
+        rows.append((at,(end-at).total_seconds()/3600,out,pv,present,
+                     config["rates"][period(at,config)]))
+        at=end
+    leak=config.get("pacing",{}).get("thermal_leak_per_hour",.09)
+    def project(run):
+        temps=temperatures.copy()
+        left=max(0,config.get("daily_aircon_hours",7)-ledger["seconds"]/3600)
+        energy=(verified_soc*config["capacity"]/100 if verified_soc is not None else config["reserve"])
+        score=.15 if not run and snapshot["mode"] in ("heat","cool") else 0.
+        previous=snapshot["mode"]
+        for at,dt,out,pv,present,rate in rows:
+            active=[]
+            operating="off"
+            if at < first_end:
+                if run:
+                    active=zones
+                    operating=mode
+            else:
+                calls=[]
+                for n in present:
+                    lo,hi=config["rooms"][n]["band"]
+                    drifted=temps[n]+dt*leak*(out-temps[n])
+                    if drifted<lo:
+                        calls.append((lo-drifted,n,"heat"))
+                    elif drifted>hi:
+                        calls.append((drifted-hi,n,"cool"))
+                if calls:
+                    operating=max(calls)[2]
+                    active=[n for _,n,m in calls if m==operating]
+            if left+1e-8 < dt:
+                active=[]
+                operating="off"
+            if active:
+                left-=dt
+                if previous=="off":
+                    score+=.05
+            previous=operating
+            energy,imp,exp,_=flow(energy,pv,config["base_kw"][at.hour]+
+                                  (config["hvac_kw"] if active else 0),dt,0,config)
+            # Convert forecast AUD into the same planning score as comfort penalties.
+            score+=4*(imp*rate-exp*config["feed"])
+            for n,temp in temps.items():
+                drive=(recovery if operating=="heat" else -recovery)/len(active) if n in active else 0.
+                next_temp=temp+dt*(leak*(out-temp)+drive)
+                temps[n]=next_temp
+                if n in present:
+                    lo,hi=config["rooms"][n]["band"]
+                    gap=max(0,lo-next_temp,next_temp-hi)
+                    score+=dt*(gap+gap**2)
+        return score-4*energy*config["eta_d"]*config["rates"][period(midnight,config)]
+    return project(True),project(False)
+
+
+def choose(t, s, c, demands, desired, age, recovery, soc, elapsed):
+    mode, zones = desired["mode"], desired["zones"]
+    actual = s["mode"]
+    daily=allocate(t,dict(s,runtime_forecast_age=age),c,s["runtime_ledger"],demands,zones)
+    daily["method"]="hourly allocation"
+    required=c["min_on"] if actual=="off" else min(5,c["min_on"])
+    daily["deferred"]=mode in ("heat","cool") and daily["hourly_allowance_minutes"]<required
+    if mode in ("heat","cool"):
+        choices=compare_choices(t,s,c,s["runtime_ledger"],mode,zones,age,recovery,
+                                soc)
+        if choices:
+            daily["method"]="forecast comparison"
+            run_score,pause_score=choices
+            daily.update(projected_run_score=round(run_score,3),projected_pause_score=round(pause_score,3))
+            if abs(run_score-pause_score)>.02:
+                daily["deferred"]=pause_score<run_score
+    # Batch continuing demand into sessions; the normal thermostat can still stop at any poll.
+    continuing=actual==mode and actual in ("heat","cool")
+    cheap_allocation=period(t,c)=="cheap" and daily["hourly_allowance_minutes"]>=required
+    if continuing and (elapsed<c["session_minutes"] or cheap_allocation):
+        daily["deferred"]=False
+    remaining=c.get("daily_aircon_hours",7)*60-s["runtime_ledger"]["seconds"]/60
+    if mode in ("heat","cool") and remaining-daily["protected_minutes"]<required:
+        daily["deferred"]=True
+    return daily

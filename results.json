@@ -27,22 +27,22 @@
     "policy": "adviser",
     "cheap": 0.0,
     "peak": 0.0,
-    "off": 11.771,
-    "export": 29.402,
-    "cost": 1.531,
-    "runtime": 14.25,
-    "starts": 35,
-    "discomfort": 19.623,
+    "off": 11.169,
+    "export": 29.302,
+    "cost": 1.397,
+    "runtime": 14.0,
+    "starts": 34,
+    "discomfort": 19.929,
     "topup": 0.0,
     "heat_h": 0.0,
-    "cool_h": 14.25,
+    "cool_h": 14.0,
     "end": 1.5,
-    "adjusted": 2.504,
+    "adjusted": 2.37,
     "soc_mae_pp": 0.0,
     "peak_forecast_kwh": 15.414,
     "first_starts": [
       "2026-01-10T09:45:00+08:00",
-      "2026-01-11T07:45:00+08:00"
+      "2026-01-11T07:30:00+08:00"
     ]
   },
   {
