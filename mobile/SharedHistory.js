@@ -47,7 +47,8 @@ export function SharedHistory({page}) {
         if (!Array.isArray(report.samples)||report.day!==day) throw new Error();
         if (!abort.signal.aborted) setResult({day,report});
       } catch {
-        if (!abort.signal.aborted) setResult({day,error:true});
+        if (!abort.signal.aborted) setResult(previous=>previous?.day===day && previous.report
+          ? {day,report:{...previous.report,stale:true}} : {day,error:true});
       } finally {
         if(!abort.signal.aborted && offset===0) timer=setTimeout(refresh,300000);
       }
@@ -90,6 +91,10 @@ export function SharedHistory({page}) {
     <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
       {button("Previous day",()=>shift(offset-1))}<Text style={text}>{day} · Perth</Text>
       {button("Next day",()=>shift(offset+1),offset>=0)}</View>
+    {report?.checkedAt && <Text accessibilityLiveRegion="polite" style={muted}>
+      {report.stale ? "Cached history · last checked " : "Archive checked "}{new Date(report.checkedAt*1000).toLocaleString("en-AU",{timeZone:"Australia/Perth"})} AWST
+    </Text>}
+    {rows.length>0 && <Text style={muted}>Latest reading · {time(rows[rows.length-1])} AWST</Text>}
     {!report?<Text style={muted}>{result?.day===day && result.error?"Shared history unavailable. Check the household connection.":"Loading shared history…"}</Text>
     :!rows.length?<Text style={muted}>No household readings recorded for this date.</Text>
     :page==="Incident log"?<>{report.incidents.length?report.incidents.map((r,i)=><Text key={i} style={text}>{time(r)} · {r.reason}</Text>):<Text style={muted}>No recorded incidents.</Text>}</>

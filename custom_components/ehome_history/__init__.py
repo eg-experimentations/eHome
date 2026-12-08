@@ -6,6 +6,7 @@ import json
 import logging
 import sqlite3
 
+from .cache import ReportCache
 from .report import PERTH, day_report
 
 _LOG = logging.getLogger(__name__)
@@ -58,13 +59,16 @@ async def async_setup(hass, config):
         batch.commit(timeout=15)
         with closing(connect()) as db, db:
             db.executemany("DELETE FROM pending WHERE id=? AND body=?", rows)
+        return [int(key) for key, _ in rows]
 
     async def sync(_):
         if lock.locked():
             return
         async with lock:
             try:
-                await hass.async_add_executor_job(flush)
+                uploaded = await hass.async_add_executor_job(flush)
+                if uploaded:
+                    await reports.invalidate(uploaded)
             except Exception:
                 _LOG.exception("Shared history upload deferred")
 
@@ -79,6 +83,8 @@ async def async_setup(hass, config):
             filter=FieldFilter("at","<=",start+86400+360))
         return day_report(day.isoformat(),[doc.to_dict() for doc in query.stream(timeout=15)])
 
+    reports = ReportCache(lambda day: hass.async_add_executor_job(read_day, day))
+
     class History(HomeAssistantView):
         url = "/api/ehome/history/{day}"
         name = "api:ehome:history"
@@ -90,7 +96,7 @@ async def async_setup(hass, config):
             except ValueError:
                 return web.json_response({"message":"Invalid history date"},status=400)
             try:
-                report = await hass.async_add_executor_job(read_day,parsed)
+                report = await reports.read(parsed)
             except Exception:
                 _LOG.exception("Shared history unavailable")
                 return web.json_response({"message":"Shared history unavailable"},status=503)
