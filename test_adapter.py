@@ -34,7 +34,7 @@ class IntegrationDryRun(unittest.IsolatedAsyncioTestCase):
         async def executor(fn,*args):
             return fn(*args)
         hass=NS(config=NS(path=lambda _:directory),states=NS(get=states.get,async_set=Mock()),
-                async_add_executor_job=executor,services=NS(async_call=call),bus=NS(async_fire=Mock()))
+                async_add_executor_job=executor,services=NS(async_register=Mock(),async_call=call),bus=NS(async_fire=Mock()))
         timers,changes=Mock(),Mock()
         stored={}
         async def save(m):

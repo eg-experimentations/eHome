@@ -93,6 +93,7 @@ export function Chart({
   cursor,
   setCursor,
   room = 0,
+  band = rooms[room].slice(2,4),
   disabled = [],
   planned = true,
 }) {
@@ -104,8 +105,8 @@ export function Chart({
     y1 = h - 21,
     y0 = 10;
   const x = (m) => x0 + ((x1 - x0) * m) / 1440;
-  const min = kind === "temperature" ? 17 : 0,
-    max = kind === "temperature" ? 28 : kind === "soc" ? 100 : 8;
+  const min = kind === "temperature" ? Math.min(17,band[0]) : 0,
+    max = kind === "temperature" ? Math.max(28,band[1]) : kind === "soc" ? 100 : 8;
   const y = (v) => y1 - ((v - min) / (max - min)) * (y1 - y0);
   const keys = (
     kind === "power"
@@ -167,9 +168,9 @@ export function Chart({
             {kind === "temperature" && (
               <Rect
                 x={x0}
-                y={y(rooms[room][3])}
+                y={y(band[1])}
                 width={x1 - x0}
-                height={y(rooms[room][2]) - y(rooms[room][3])}
+                height={y(band[0]) - y(band[1])}
                 fill="#343b27"
                 opacity=".65"
               />

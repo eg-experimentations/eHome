@@ -1,6 +1,7 @@
 import React, {useEffect,useState} from "react";
 import {Platform,Pressable,Text,View} from "react-native";
 import Svg,{Path} from "react-native-svg";
+import {RoiReport} from "./RoiReport";
 import {Activity} from "./Activity";
 import {palette,powerColors} from "./palette";
 
@@ -11,7 +12,7 @@ const perthDay = offset=>new Date(Date.now()+OFFSET+offset*DAY).toISOString().sl
 export const sharedEnabled = Platform.OS==="web" && typeof window!=="undefined" &&
   new URLSearchParams(window.location.search).get("history")==="shared";
 
-async function read(day, signal) {
+async function read(day, signal, totals) {
   if (window.parent!==window && location.pathname.startsWith("/local/ehome/")) {
     // Parent validates the frame and forwards just the dated request via HA authentication.
     return new Promise((resolve,reject)=>{
@@ -25,16 +26,16 @@ async function read(day, signal) {
       const timer=setTimeout(cancel,24000);
       window.addEventListener("message",receive);
       signal.addEventListener("abort",cancel,{once:true});
-      parent.postMessage({type:"ehome-history",day,id},location.origin);
+      parent.postMessage({type:"ehome-history",day,id,totals},location.origin);
     });
   }
-  const response=await fetch("/api/ehome/history/"+day,{signal,cache:"no-store"});
+  const response=await fetch("/api/ehome/history/"+day+(totals?"?totals=1":""),{signal,cache:"no-store"});
   if(!response.ok) throw new Error("Household history unavailable");
   return response.json();
 }
 
 export function SharedHistory({page}) {
-  const [offset,shift]=useState(0), [field,choose]=useState("Solar"), [result,setResult]=useState(null);
+  const [offset,shift]=useState(page==="ROI"?-1:0), [field,choose]=useState("Solar"), [result,setResult]=useState(null);
   const [index,pick]=useState(null), [width,resize]=useState(300);
   const day=perthDay(offset);
   useEffect(()=>{
@@ -43,7 +44,7 @@ export function SharedHistory({page}) {
     pick(null);
     async function refresh(){
       try {
-        const report=await read(day,abort.signal);
+        const report=await read(day,abort.signal,page==="ROI");
         if (!Array.isArray(report.samples)||report.day!==day) throw new Error();
         if (!abort.signal.aborted) setResult({day,report});
       } catch {
@@ -55,7 +56,7 @@ export function SharedHistory({page}) {
     }
     refresh();
     return ()=>{abort.abort();clearTimeout(timer);};
-  },[day,offset]);
+  },[day,offset,page]);
   const report=result?.day===day?result.report:null;
   const button=(label,action,disabled=false,color=palette.limestone)=><Pressable key={label}
     accessibilityRole="button" disabled={disabled} onPress={action} style={{paddingVertical:9,paddingHorizontal:5}}>
@@ -96,6 +97,7 @@ export function SharedHistory({page}) {
     </Text>}
     {rows.length>0 && <Text style={muted}>Latest reading · {time(rows[rows.length-1])} AWST</Text>}
     {!report?<Text style={muted}>{result?.day===day && result.error?"Shared history unavailable. Check the household connection.":"Loading shared history…"}</Text>
+    :page==="ROI"?<RoiReport costDays={report.costDays} day={day} actual={report.cost.netCost} covered={report.cost.coveredMinutes} finished={offset<0}/>
     :!rows.length?<Text style={muted}>No household readings recorded for this date.</Text>
     :page==="Incident log"?<>{report.incidents.length?report.incidents.map((r,i)=><Text key={i} style={text}>{time(r)} · {r.reason}</Text>):<Text style={muted}>No recorded incidents.</Text>}</>
     :page==="Daily cost log"?<><Text style={text}>Net electricity cost · A${report.cost.netCost.toFixed(2)}</Text>

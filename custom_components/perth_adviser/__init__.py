@@ -26,7 +26,41 @@ async def async_setup(hass, config):
     c,mapping=await hass.async_add_executor_job(read_files)
     store=Store(hass,1,"perth_adviser.memory")
     memory=await store.async_load() or {}
+    for name, band in memory.get("comfort_bands", {}).items():
+        if name in c["rooms"]:
+            c["rooms"][name]["band"] = band
     lock=asyncio.Lock()
+
+    def room_controls():
+        return {"system": mapping["system"], "unit": mapping.get("climate_unit", "°C"),
+                "rooms": {name: {"band": list(room["band"]), "entity": mapping["rooms"][name]["climate"],
+                                 "enabled": mapping["rooms"][name].get("enabled")}
+                          for name,room in c["rooms"].items()}}
+
+    async def set_band(call):
+        name = call.data.get("room")
+        lo, hi = (call.data.get(key) for key in ("low","high"))
+        if name not in c["rooms"] or not all(type(v) in (int,float) for v in (lo,hi)) or not 5 <= lo < hi <= 40:
+            raise HomeAssistantError("Enter an ordered comfort range between 5 and 40 °C")
+        entity = mapping["rooms"][name]["climate"]
+        if not entity:
+            raise HomeAssistantError("Room climate entity is unmapped")
+        if call.context.user_id:
+            from homeassistant.auth.permissions.const import POLICY_CONTROL
+            user = await hass.auth.async_get_user(call.context.user_id)
+            if not user or not user.permissions.check_entity(entity,POLICY_CONTROL):
+                raise HomeAssistantError("Room control permission required")
+        async with lock:
+            saved = {**memory.get("comfort_bands",{}), name:[lo,hi]}
+            await store.async_save({**memory, "comfort_bands":saved})
+            memory["comfort_bands"] = saved
+            c["rooms"][name]["band"] = [lo,hi]
+            sensor = hass.states.get("sensor.perth_household_advice")
+            if sensor:
+                hass.states.async_set("sensor.perth_household_advice",sensor.state,
+                                      {**sensor.attributes,"room_controls":room_controls()})
+
+    hass.services.async_register("perth_adviser","set_room_band",set_band)
     automatic=c.get("automatic_aircon") is True
     aircon=Aircon(hass,mapping)
     if not automatic or not memory.get("aircon_owned"):
@@ -199,6 +233,7 @@ async def async_setup(hass, config):
                         working.pop("peak_pacing",None)
                     d["reason"]="daily aircon budget exhausted" if left<=0 else "daily budget below minimum cycle"
             d["telemetry"]={k:s.get(k) for k in mapping["power"] | mapping["diagnostics"]}
+            d["room_controls"] = room_controls()
             d["telemetry_times"]=s["telemetry_times"]
             d["observed_controls"]=s["controls"]
             d["override_until_epoch"]=working.get("override_until")

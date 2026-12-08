@@ -46,7 +46,7 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         async def executor(fn, *args):
             return fn(*args)
         self.hass = NS(config=NS(path=lambda _:directory), states=NS(get=self.states.get, async_set=Mock()),
-                       services=NS(async_call=service), async_add_executor_job=executor, bus=NS(async_fire=Mock()))
+                       services=NS(async_register=Mock(),async_call=service), async_add_executor_job=executor, bus=NS(async_fire=Mock()))
         store = NS(async_load=AsyncMock(return_value={}), async_save=AsyncMock())
         self.store = store
         self.enterContext(patch.dict("sys.modules", {
@@ -79,6 +79,26 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         await self.tick(15)
         self.assertEqual(self.states["climate.main"].state, "off")
         self.assertFalse(self.decision()["aircon_owned"])
+
+    async def test_room_range_persists_and_changes_next_decision(self):
+        await async_setup(self.hass,{})
+        handler = self.hass.services.async_register.call_args.args[2]
+        call = NS(context=NS(user_id=None), data=dict(room="Living",low=16,high=25))
+        await handler(call)
+        stored = self.store.async_save.call_args.args[0]
+        self.assertEqual(stored["comfort_bands"],{"Living":[16,25]})
+        self.store.async_load.return_value = stored
+        await async_setup(self.hass,{})
+        self.assertEqual(self.decision()["room_controls"]["rooms"]["Living"]["band"],[16,25])
+        self.assertEqual(self.decision()["demand"]["Living"]["band"],[16,25])
+        for bounds in ((25,24),(20,20),(float("nan"),25),(10,100)):
+            call.data.update(low=bounds[0],high=bounds[1])
+            with self.assertRaises(RuntimeError):
+                await handler(call)
+        self.hass.auth=NS(async_get_user=AsyncMock(return_value=NS(permissions=NS(check_entity=lambda *args: False))))
+        with patch.dict("sys.modules",{"homeassistant.auth.permissions.const":NS(POLICY_CONTROL="control")}):
+            with self.assertRaisesRegex(RuntimeError,"permission"):
+                await handler(NS(context=NS(user_id="viewer"),data=dict(room="Living",low=20,high=25)))
 
     async def test_household_session(self):
         self.states["climate.main"].state = "cool"

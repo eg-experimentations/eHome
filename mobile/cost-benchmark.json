@@ -1,0 +1,62 @@
+[
+  {
+    "month": 1,
+    "previous": 223.28288,
+    "controller": 105.123845
+  },
+  {
+    "month": 2,
+    "previous": 201.10116,
+    "controller": 93.997467
+  },
+  {
+    "month": 3,
+    "previous": 230.44908,
+    "controller": 123.692886
+  },
+  {
+    "month": 4,
+    "previous": 309.55292,
+    "controller": 185.838783
+  },
+  {
+    "month": 5,
+    "previous": 379.08784,
+    "controller": 266.538691
+  },
+  {
+    "month": 6,
+    "previous": 325.40746,
+    "controller": 254.254284
+  },
+  {
+    "month": 7,
+    "previous": 413.58056,
+    "controller": 325.172827
+  },
+  {
+    "month": 8,
+    "previous": 372.13132,
+    "controller": 306.707653
+  },
+  {
+    "month": 9,
+    "previous": 237.34534,
+    "controller": 188.696713
+  },
+  {
+    "month": 10,
+    "previous": 265.53168,
+    "controller": 185.598419
+  },
+  {
+    "month": 11,
+    "previous": 223.8968,
+    "controller": 117.508603
+  },
+  {
+    "month": 12,
+    "previous": 172.83234,
+    "controller": 62.358894
+  }
+]

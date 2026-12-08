@@ -46,7 +46,7 @@ class Preview(SimpleHTTPRequestHandler):
         if self.headers.get("Host") not in ("127.0.0.1:4174", "localhost:4174"):
             return self.send_error(403)
         try:
-            code, data = controller_status(os.getenv("HA_URL"), os.getenv("HA_TOKEN"), history[1] if history else None)
+            code, data = controller_status(os.getenv("HA_URL"), os.getenv("HA_TOKEN"), (history[1]+("?totals=1" if urlsplit(self.path).query=="totals=1" else "")) if history else None)
         except (OSError, http.client.HTTPException, ValueError, KeyError, AttributeError):
             code, data = 502, {"message": "Could not read the Home Assistant decision."}
         body = json.dumps(data).encode()
