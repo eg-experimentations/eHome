@@ -1,6 +1,6 @@
 export const palette = {
-  charcoal: "#191715",
-  surface: "#24201e",
+  charcoal: "#100f0e",
+  surface: "#1d1a18",
   line: "#443a34",
   limestone: "#f1e5d4",
   muted: "#c2b5a5",
