@@ -7,7 +7,7 @@ class EHomePanel extends HTMLElement {
       this.style.cssText="display:block;height:100vh;height:100dvh;max-height:100%";
       this.append(this.frame);
     }
-    this.frame.src="/local/ehome/index.html?history=shared&entry=overview-totals&v=household-overview-2";
+    this.frame.src="/local/ehome/index.html?history=shared&entry=overview-totals&v=plan-label-1";
     window.addEventListener("message",this.onMessage);
   }
   disconnectedCallback() {window.removeEventListener("message",this.onMessage);}

@@ -103,6 +103,7 @@ const nav = [
   ["History & plan", ChartNoAxesCombined],
   ["Reports", FileText],
 ];
+const tabLabel = name => name === "History & plan" ? "Plan" : name;
 const hints = {
   Overview: "Live energy, room comfort and the next controller decision.",
   Energy: "AlphaESS · Synthetic readings",
@@ -376,7 +377,7 @@ export default function App() {
           {nav.map(([name, Icon]) => {
             const active = tab === name;
             return (
-              <Pressable key={name} accessibilityRole="tab" accessibilityLabel={name}
+              <Pressable key={name} accessibilityRole="tab" accessibilityLabel={tabLabel(name)}
                 accessibilityState={{selected:active}} onPress={() => go(name)}
                 style={({pressed}) => ({flex:1, minHeight:61, alignItems:"center", justifyContent:"center",
                   gap:3, opacity:pressed ? 0.7 : 1})}>
@@ -384,7 +385,7 @@ export default function App() {
                   backgroundColor:active ? "#493027" : "transparent"}}>
                   <Icon size={19} color={active ? C.lime : C.muted} />
                 </View>
-                <T size={11} bold={active} color={active ? C.lime : C.muted}>{name}</T>
+                <T size={11} bold={active} color={active ? C.lime : C.muted}>{tabLabel(name)}</T>
               </Pressable>
             );
           })}
@@ -611,7 +612,7 @@ export default function App() {
               <T size={15} bold>eHome</T>
               <ChevronRight size={13} color={C.muted} />
               <T bold size={13}>
-                {tab}
+                {tabLabel(tab)}
               </T>
             </View>
             <View><Pill tone="amber">{livePanel && (tab==="Rooms" || tab==="Overview" || tab==="Energy") ? "Home Assistant" : shared ? "Shared history" : "Demo data"}</Pill></View>
@@ -637,7 +638,7 @@ export default function App() {
                   <Label>{shared || (livePanel && (tab==="Rooms" || tab==="Overview" || tab==="Energy")) ? "PERTH · HOUSEHOLD" : "PERTH · "+dateName(0).toUpperCase()}</Label>
                 </View>
                 <T size={wide ? 35 : 28} bold style={{ letterSpacing: -1.25 }}>
-                  {tab === "Overview" ? "Household overview" : logPage || tab}
+                  {tab === "Overview" ? "Household overview" : logPage || tabLabel(tab)}
                 </T>
                 {tab !== "Rooms" && <T size={13} color={tab === "Overview" ? powerColors.battery : C.muted}>
                   {tab === "Overview" && livePanel ? "Household adviser" : tab === "Overview" ? (power.battery < 0 ? "Charging" : "Discharging")+" · "+clock(now)+" AWST" : tab === "Energy" && livePanel ? "AlphaESS · Household energy" : shared ? "Household archive" : logPage ? "Reports" : hints[tab]}
