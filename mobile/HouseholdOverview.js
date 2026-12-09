@@ -2,7 +2,7 @@ import React,{useEffect,useState} from "react";
 import {Pressable,Text,View} from "react-native";
 import {PowerScene} from "./EnergyView";
 import {requestHousehold} from "./RoomControls";
-import {palette} from "./palette";
+import {palette,powerColors} from "./palette";
 
 export function useHouseholdSnapshot(enabled=true) {
   const [snapshot,setSnapshot]=useState(null);
@@ -40,7 +40,9 @@ export function HouseholdOverview({openEnergy,Totals}) {
     <Pressable accessibilityRole="button" accessibilityLabel="Open Energy from house" onPress={openEnergy}>
       <PowerScene power={power} live={recent}/>
     </Pressable>
-    <Text style={{color:palette.limestone,fontSize:18,fontWeight:"600"}}>Battery charge · {Number.isFinite(power.soc)?power.soc+"%":"Unavailable"}</Text>
+    <Text style={{color:palette.limestone,fontSize:18,fontWeight:"600"}}>Battery charge · {Number.isFinite(power.soc)
+      ? <Text style={{color:powerColors.charge}}>{power.soc}%</Text>
+      : <Text style={muted}>Unavailable</Text>}</Text>
     <Totals totals={snapshot.dailyTotals}/>
     {reason && <Text style={muted}>{reason}</Text>}
   </View>;

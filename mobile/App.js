@@ -640,7 +640,7 @@ export default function App() {
                   {tab === "Overview" ? "Household overview" : logPage || tab}
                 </T>
                 {tab !== "Rooms" && <T size={13} color={tab === "Overview" ? powerColors.battery : C.muted}>
-                  {tab === "Overview" && livePanel ? "Household adviser · AlphaESS" : tab === "Overview" ? (power.battery < 0 ? "Charging" : "Discharging")+" · "+clock(now)+" AWST" : tab === "Energy" && livePanel ? "AlphaESS · Household energy" : shared ? "Household archive" : logPage ? "Reports" : hints[tab]}
+                  {tab === "Overview" && livePanel ? "Household adviser" : tab === "Overview" ? (power.battery < 0 ? "Charging" : "Discharging")+" · "+clock(now)+" AWST" : tab === "Energy" && livePanel ? "AlphaESS · Household energy" : shared ? "Household archive" : logPage ? "Reports" : hints[tab]}
                 </T>}
               </View>
               {tab === "Overview" && !livePanel && <Btn onPress={edit} style={{ ...outline, padding: 10 }}>
