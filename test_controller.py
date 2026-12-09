@@ -46,7 +46,8 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(decide(scene(17,T.replace(month=1)))["action"]["mode"],"heat")
         s=scene(28)
         s["rooms"]["Bedroom"]={"temp":16,"occupied":True}
-        d=decide(s)
+        both=dict(C["rooms"],Bedroom=dict(C["rooms"]["Bedroom"], windows=[[0,1440]]))
+        d=decide(s,c=dict(C,rooms=both))
         self.assertTrue(d["conflict"])
         self.assertEqual(d["action"],dict(mode="cool",zones=["Living"],reference="Living"))
 
@@ -189,9 +190,25 @@ class SummerSetpoint(unittest.TestCase):
             self.assertEqual(memory["shadow"]["mode"],expected)
             self.assertEqual(result["demand"]["Living"]["cool_target"],23)
 
+    def test_night_schedule_temperature_and_comfort_reasons(self):
+        t=T.replace(month=12,hour=1,minute=55)
+        c=dict(C,rooms={name:dict(C["rooms"]["Bedroom"],windows=[[420,1260]])
+                        for name in ("Bedroom 1","Bedroom 2","Bedroom 3")})
+        s=scene(t=t)
+        s["rooms"]={n:{"temp":v,"occupied":True} for n,v in zip(c["rooms"],[27.4,27.5,27.9])}
+        d=evaluate(s,c,{})
+        self.assertEqual(d["reason"],"outside scheduled hours")
+        self.assertFalse(d["demand"])
+        self.assertIsNone(d["action"])
+        s["time"]=t.replace(hour=8).isoformat()
+        for room in s["rooms"].values(): room["temp"]=None
+        self.assertEqual(evaluate(s,c,{})["reason"],"temperature unavailable")
+        for room in s["rooms"].values(): room["temp"]=22
+        self.assertEqual(evaluate(s,c,{})["reason"],"within comfort band")
+
     def test_other_seasons_and_rooms(self):
         for name,month in (("Living",3),("Bedroom",1)):
-            s=scene(26,T.replace(month=month))
+            s=scene(26,T.replace(month=month,hour=22))
             s["rooms"]={name:dict(temp=26,occupied=True,setpoint=22)}
             d=evaluate(s,C,{})
-            self.assertIsNone(d["demand"][name]["user_cooling_target"])
+            self.assertEqual(d["demand"][name]["cool_target"],22)

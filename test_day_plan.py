@@ -40,6 +40,20 @@ class DayPlan(TestCase):
         s["runtime_ledger"]["seconds"]=7*3600
         self.assertEqual(evaluate(s,C,{})["daily_runtime_plan"]["projected_windows"],[])
 
+    def test_projection_stops_at_schedule_boundary_and_displays_resolved_target(self):
+        s=scene(32)
+        s["rooms"]["Living"].update(setpoint=23.3, minimum=16,maximum=30,step=.5)
+        s["runtime_ledger"]={"seconds":0,"hour_seconds":0}
+        c=dict(C,rooms={"Living":dict(C["rooms"]["Living"],windows=[[540,563]])})
+        for row in s["forecast"]["hours"].values():
+            row.update(out=39,pv=4)
+        decision=evaluate(s,c,{})
+        windows=decision["daily_runtime_plan"]["projected_windows"]
+        self.assertTrue(windows)
+        self.assertEqual(windows[-1]["end"],T.replace(minute=23).isoformat())
+        self.assertEqual(windows[0]["targets_c"],{"Living":23.5})
+        self.assertEqual(decision["demand"]["Living"]["cool_target"],23.5)
+
     def test_hourly_spending_survives_restart_and_rolls_over(self):
         state={}
         account(state,T,"heat",T)

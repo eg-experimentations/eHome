@@ -1,10 +1,11 @@
+import {EnergyTooltip,energyPointAt} from "./EnergyTooltip";
 import {chartAxes,ChartAxes} from "./ChartAxes";
 import React,{useState} from "react";
 import {View,Text} from "react-native";
 import Svg,{Path,Line,Circle} from "react-native-svg";
 import {palette,powerColors} from "./palette";
 
-export function MeasuredPowerChart({rows,snapshot,start,field="pv",height=168}) {
+export function MeasuredPowerChart({rows,snapshot,start,field="pv",height=168,inPlotReading=false}) {
   const [width,resize]=useState(340), [selection,pick]=useState(null);
   const now=Date.now()/1000, end=start+86400;
   const measured=rows.map(r=>({at:r.at,kw:r.power[field]})).filter(p=>
@@ -22,7 +23,7 @@ export function MeasuredPowerChart({rows,snapshot,start,field="pv",height=168}) 
   const clock=at=>new Date((at+8*3600)*1000).toISOString().slice(11,16);
   const solid=measured.map((p,i)=>(i && p.at-measured[i-1].at<=360?"L":"M")+x(p.at)+" "+y(p.kw)).join(" ");
   const point=selection==null?null:
-    measured.reduce((best,p)=>Math.abs(p.at-selection)<=360 && (!best || Math.abs(p.at-selection)<Math.abs(best.at-selection))?p:best,null);
+    inPlotReading ? energyPointAt(measured,selection) : measured.reduce((best,p)=>Math.abs(p.at-selection)<=360 && (!best || Math.abs(p.at-selection)<Math.abs(best.at-selection))?p:best,null);
   const cursor = selection == null ? null : x(point?.at ?? selection);
   function scrub(e){
     const px=e.nativeEvent.locationX??e.nativeEvent.offsetX;
@@ -41,10 +42,12 @@ export function MeasuredPowerChart({rows,snapshot,start,field="pv",height=168}) 
           <Line x1={cursor} x2={cursor} y1={6} y2={axes.bottom} stroke={palette.limestone} strokeWidth={1.5}/>
           <Circle cx={cursor} cy={6} r={3} fill={palette.limestone}/>
           {point && <Circle cx={cursor} cy={y(point.kw)} r={4} fill={color} stroke={palette.charcoal} strokeWidth={1.5}/>}
+          {inPlotReading && <EnergyTooltip axes={axes} cursor={cursor} pointY={point?y(point.kw):null}
+            time={clock(point?.at??selection)} metric={label} reading={point?point.kw.toFixed(2)+" kW":"No reading"} color={color}/>}
         </React.Fragment>}
       </Svg></View>
     </View>
-    <Text style={{color:palette.muted}}>{selection!=null
+    <Text style={{color:palette.muted}}>{selection!=null && !inPlotReading
       ? clock(point?.at??selection)+" AWST · Measured · "+(point?point.kw.toFixed(2)+" kW":"Unavailable")
       : "Perth time · Drag to inspect"}</Text>
   </View>;

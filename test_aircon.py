@@ -95,9 +95,21 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
             await handler(call)
         await self.tick(5)
         self.assertEqual(set(self.decision()["demand"]),{"Living"})
-        self.assertEqual(self.decision()["room_controls"]["automation_type"],"Custom")
-        await handler(NS(context=call.context,data={"mode":"Default","previous":"Custom"}))
+        self.assertEqual(self.decision()["room_controls"]["automation_type"],"Default")
+
         self.assertEqual(self.store.async_save.call_args.args[0]["automation_type"],"Default")
+
+    async def test_legacy_custom_keeps_household_preferences(self):
+        prefs = {"selected":["Bedroom"], "main":"Bedroom"}
+        self.store.async_load.return_value = {"automation_type":"Custom", "room_preferences":prefs,
+                                              "room_schedules":{"Bedroom":[[600,720]]},
+                                              "comfort_bands":{"Bedroom":[18,24]}}
+        await async_setup(self.hass,{})
+        controls = self.decision()["room_controls"]
+        self.assertEqual(controls["automation_type"], "Default")
+        self.assertEqual(controls["preferences"], prefs)
+        self.assertEqual(controls["rooms"]["Bedroom"]["windows"], [[600,720]])
+        self.assertEqual(controls["rooms"]["Bedroom"]["band"], [18,24])
 
     async def test_room_range_persists_and_changes_next_decision(self):
         await async_setup(self.hass,{})
@@ -265,6 +277,38 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         await async_setup(self.hass,{})
         self.assertEqual(self.decision()["reason"],"daily budget below minimum cycle")
         self.assertEqual(self.states["climate.main"].state,"off")
+
+    async def test_multizone_targets_and_myzone_readback(self):
+        directory=Path(self.hass.config.path(""))
+        mapping=json.loads((directory/"mapping.json").read_text())
+        mapping.update(myzone="select.myzone",myzone_confirmed=True)
+        for name,room in mapping["rooms"].items(): room["myzone_option"]=name.upper()
+        (directory/"mapping.json").write_text(json.dumps(mapping))
+        self.states["select.myzone"]=NS(state="LIVING",attributes={"options":["LIVING","BEDROOM"]},
+                                        last_updated=self.now,last_changed=self.now)
+        self.store.async_load.return_value={"room_schedules":{"Bedroom":[[0,1440]]},
+                                           "room_preferences":{"selected":["Living","Bedroom"],"main":"Bedroom"}}
+        self.states["climate.living"].attributes.update(current_temperature=28,temperature=23.3,
+                                                        min_temp=16,max_temp=30,target_temp_step=.5)
+        self.states["climate.bedroom"].attributes.update(current_temperature=82,temperature=73.1,
+                    temperature_unit="°F", min_temp=60,max_temp=86,target_temp_step=1)
+        service=self.hass.services.async_call
+        async def apply(domain,op,data,**kwargs):
+            if op=="select_option":
+                self.states[data["entity_id"]].state=data["option"]
+                return
+            await service(domain,op,data,**kwargs)
+        self.hass.services.async_call=apply
+        await async_setup(self.hass,{})
+        d=self.decision()
+        self.assertEqual(d["aircon_status"],"confirmed")
+        self.assertEqual(d["action"]["reference"],"Bedroom")
+        self.assertEqual(self.states["select.myzone"].state,"BEDROOM")
+        self.assertEqual(d["demand"]["Living"]["cool_target"],23.5)
+        self.assertAlmostEqual(d["demand"]["Bedroom"]["cool_target"],(73-32)*5/9)
+        self.assertEqual(self.states["climate.living"].attributes["temperature"],23.5)
+        self.assertEqual(self.states["climate.bedroom"].attributes["temperature"],73)
+        self.assertEqual(self.states["climate.main"].state,"cool")
 
     async def test_summer_cooling_preserves_user_zone_setpoint(self):
         self.now=self.now.replace(month=1)

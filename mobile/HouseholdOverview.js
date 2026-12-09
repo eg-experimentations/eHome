@@ -95,7 +95,8 @@ export function HouseholdOverview({openEnergy,openPlan,split,Totals}) {
             : <Text style={muted}>Unavailable</Text>}</Text>
           <Text style={body}>Backup reserve · {Number.isFinite(snapshot.limits?.reserve_percent)?snapshot.limits.reserve_percent+"% · ":""}{kwh(snapshot.limits?.reserve_kwh)}</Text>
           <Text style={body}>Capacity · {kwh(snapshot.limits?.capacity_kwh)}</Text>
-          <Text style={body}>Projected battery energy · {kwh(snapshot.projected)}</Text>
+          <Text style={body}>{snapshot.assessment==="remaining peak budget"?"Battery at evaluation":"Battery at peak start"} · {kwh(snapshot.projected)}</Text>
+          {Number.isFinite(snapshot.peakEnd) && <Text style={body}>Expected at peak end · {kwh(snapshot.peakEnd)} · excludes proposed grid charging</Text>}
           {snapshot.assessment && <Text style={muted}>{snapshot.assessment}</Text>}
         </View>
       </View>

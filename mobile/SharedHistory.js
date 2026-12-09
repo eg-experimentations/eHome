@@ -1,3 +1,4 @@
+import {EnergyTooltip,energyPointAt} from "./EnergyTooltip";
 import {readHouseholdHistory} from "./householdHistory";
 import {chartAxes,ChartAxes,useEnergyChartHeight,timeLabel} from "./ChartAxes";
 import React, {useEffect,useState} from "react";
@@ -16,6 +17,13 @@ const perthDay = offset=>new Date(Date.now()+OFFSET+offset*DAY).toISOString().sl
 export const sharedEnabled = Platform.OS==="web" && typeof window!=="undefined" &&
   new URLSearchParams(window.location.search).get("history")==="shared";
 
+function plannedRooms(window){
+  return window.zones.map(name=>{
+    const target=window.targets_c?.[name];
+    return Number.isFinite(target)?name+" "+Number(target.toFixed(2))+" °C":name;
+  }).join(", ");
+}
+
 export function NextPlannedAC({minute,detail}){
   return <View style={{gap:6}}>
     <Text style={{...text,fontSize:20,fontWeight:"700"}}>Next AC: <Text style={{
@@ -27,7 +35,7 @@ export function NextPlannedAC({minute,detail}){
 
 export function SharedHistory({page,liveEnergy=false,livePlan=false,Totals}) {
   const [offset,shift]=useState(page==="ROI"?-1:0), [field,choose]=useState("Solar"), [result,setResult]=useState(null);
-  const [index,pick]=useState(null), [width,resize]=useState(300);
+  const [selectedAt,pick]=useState(null), [width,resize]=useState(300);
   const day=perthDay(offset);
   const todayLive=liveEnergy && offset===0;
   const {snapshot,error:liveError}=useHouseholdSnapshot(todayLive || (livePlan && offset===0));
@@ -97,11 +105,13 @@ export function SharedHistory({page,liveEnergy=false,livePlan=false,Totals}) {
     const command=last!==null && r.at-last<=360?"L":"M";last=r.at;
     return command+x(minute(r))+" "+y(r.power[key]);
   }).join(" ");
-  const current=rows[Math.min(index??rows.length-1,rows.length-1)];
-  const cursor=index!=null && current ? x(minute(current)) : null;
+  const current=selectedAt==null?null:energyPointAt(rows,selectedAt);
+  const cursorTime=current?.at??selectedAt;
+  const cursor=cursorTime==null?null:x((cursorTime-start)/60);
+  const reading=current?.power[key];
   const scrub=e=>{
-    const m=axes.minuteAt(e.nativeEvent.locationX??e.nativeEvent.offsetX);
-    if(rows.length) pick(rows.reduce((best,r,i)=>Math.abs(minute(r)-m)<Math.abs(minute(rows[best])-m)?i:best,0));
+    const px=e.nativeEvent.locationX??e.nativeEvent.offsetX;
+    if(Number.isFinite(px)) pick(start+axes.minuteAt(px)*60);
   };
   return <View style={{gap:14}}>
     <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
@@ -112,15 +122,18 @@ export function SharedHistory({page,liveEnergy=false,livePlan=false,Totals}) {
       ? "Latest "+field.toLowerCase()+" · "+(Number.isFinite(snapshot.power?.[key]) ? snapshot.power[key]+" "+(key==="soc"?"%":"kW") : "Unavailable")+
         (Number.isFinite(Date.parse(snapshot.updated)) ? " · "+new Date(snapshot.updated).toLocaleString("en-AU",{timeZone:"Australia/Perth"})+" AWST" : "")
       : liveError || "Reading household telemetry…"}</Text>}
-    {todayLive && field==="Solar" && <MeasuredPowerChart height={chartHeight} rows={rows} snapshot={snapshot} start={start}/>}
+    {todayLive && field==="Solar" && <MeasuredPowerChart inPlotReading height={chartHeight} rows={rows} snapshot={snapshot} start={start}/>}
     {page==="History & plan" && <>
       {livePlan && offset===0 && <View style={{gap:8}}>
         <NextPlannedAC minute={next?.a} detail={next
-          ? (next.mode==="heat"?"Heating":"Cooling")+" until "+timeLabel(Math.ceil(next.b))+" · "+next.zones.join(", ")
+          ? (next.mode==="heat"?"Heating":"Cooling")+" until "+timeLabel(Math.ceil(next.b))+" · "+plannedRooms(next)
           : hasProjection?"No further AC starts projected today.":snapshot?"No current AC projection from the controller.":liveError || "Reading the controller plan…"}/>
+        {hasProjection && snapshot.provisionalAC && <Text style={muted}>Provisional comfort plan · daylight solar forecast uncertain.</Text>}
+        {hasProjection && Object.entries(snapshot.budgetRisk || {}).map(([room,risk])=>
+          <Text key={room} style={muted}>{room} · About {Math.round(risk.minutes)} min outside band with insufficient runtime remaining · up to {risk.worst_c.toFixed(1)} °C outside band</Text>)}
         {projected.filter(w=>w!==next).map((w,i)=><View key={i} style={{gap:2}}>
           <Text style={text}>{Date.parse(w.start)<=now?"Current projection · ":""}{timeLabel(Math.floor(w.a))}–{timeLabel(Math.ceil(w.b))} AWST · {w.mode==="heat"?"Heating":"Cooling"}</Text>
-          <Text style={muted}>{w.zones.join(", ")}</Text>
+          <Text style={muted}>{plannedRooms(w)}</Text>
         </View>)}
         {projected.length>0 && <Text style={muted}>Estimated windows update as conditions change.</Text>}
       </View>}
@@ -135,13 +148,15 @@ export function SharedHistory({page,liveEnergy=false,livePlan=false,Totals}) {
       <Text style={muted}>Estimated from {Math.round(report.cost.coveredMinutes)} observed minutes. Excludes supply charges and gaps.</Text></>
     :page==="History & plan"?null
     :todayLive && field==="Solar"?null:<>
-      <Text style={text}>{field} · {current && time(current)} · {current?.power[key]??"Unavailable"} {key==="soc"?"%":"kW"}</Text>
       <View onLayout={e=>resize(e.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true} onResponderTerminationRequest={()=>false} onResponderGrant={scrub} onResponderMove={scrub} style={{touchAction:"none"}}>
         <View pointerEvents="none"><Svg width="100%" height={chartHeight}><ChartAxes axes={axes}/><Path d={path} fill="none" stroke={color} strokeWidth={2}/>
           {cursor!=null && <React.Fragment>
             <Line x1={cursor} x2={cursor} y1={6} y2={axes.bottom} stroke={palette.limestone} strokeWidth={1.5}/>
             <Circle cx={cursor} cy={6} r={3} fill={palette.limestone}/>
-            {Number.isFinite(current.power[key]) && <Circle cx={cursor} cy={y(current.power[key])} r={4} fill={color} stroke={palette.charcoal} strokeWidth={1.5}/>}
+            {Number.isFinite(reading) && <Circle cx={cursor} cy={y(reading)} r={4} fill={color} stroke={palette.charcoal} strokeWidth={1.5}/>}
+            <EnergyTooltip axes={axes} cursor={cursor} pointY={Number.isFinite(reading)?y(reading):null}
+              time={time({at:cursorTime})} metric={field==="Charge"?"Battery state of charge":field}
+              reading={Number.isFinite(reading)?reading.toFixed(key==="soc"?1:2)+" "+axes.unit:"No reading"} color={color}/>
           </React.Fragment>}
         </Svg></View>
       </View><Text style={muted}>Perth time (AWST) · Drag to inspect</Text></>}

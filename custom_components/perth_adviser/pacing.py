@@ -3,6 +3,7 @@ from datetime import timedelta
 
 
 def choose(t, s, c, demands, wanted, soc, recovery, anchor, rows, dispatch, occupied):
+    from .engine import room_call, driven_temperature, thermostat_duty
     end=t.replace(hour=c["peak_end"],minute=0,second=0,microsecond=0)
     start_energy=soc*c["capacity"]/100
     cfg=c.get("pacing",{})
@@ -23,22 +24,25 @@ def choose(t, s, c, demands, wanted, soc, recovery, anchor, rows, dispatch, occu
         discomfort=imports=early_deficit=0.
         first_miss=0.
         quarter=t.replace(minute=t.minute//15*15,second=0,microsecond=0)+timedelta(minutes=15)
+        previous={}
         for at,dt,pv,base,out in schedule:
             active=[]
             for n,temp in temps.items():
                 r=c["rooms"][n]
                 present=s["rooms"][n].get("occupied") if at<quarter else None
                 if occupied(r,at,present):
-                    lo,hi=r["band"]
-                    active.append((r["priority"],n,1 if temp<lo else -1 if temp>hi else 0))
+                    call=room_call(temp,temp,r["band"],r["targets"],previous.get(n,"off"))
+                    active.append((r["priority"],n,{"heat":1,"cool":-1,"off":0}[call]))
             if at<quarter:
-                zones=wanted["zones"] if first_run else []
+                zones=[n for _,n,_ in active if n in wanted["zones"]] if first_run else []
                 sign=direction
             else:
                 votes=sorted((v for v in active if v[2]),reverse=True)
                 sign=votes[0][2] if votes else 0
                 zones=[n for _,n,m in votes if m==sign]
-            energy,imp,_,_=dispatch(energy,pv,base+(c["hvac_kw"] if zones else 0),dt,0,c)
+            previous={n:("heat" if sign==1 else "cool") for n in zones}
+            duty=thermostat_duty(temps,zones,"heat" if sign==1 else "cool",c["rooms"],leak,out,dt,recovery)
+            energy,imp,_,_=dispatch(energy,pv,base+c["hvac_kw"]*duty,dt,0,c)
             imports+=imp
             remaining=max(0.,(end-at).total_seconds()/3600-dt)
             floor=c["reserve"]+max(0.,anchor["energy"]-c["reserve"])*remaining/anchor["hours"]
@@ -47,7 +51,9 @@ def choose(t, s, c, demands, wanted, soc, recovery, anchor, rows, dispatch, occu
                 drift=leak*(out-temp)
                 if at<quarter and s.get("mode")=="off" and n in demands:
                     drift=(drift+demands[n]["trend_c_h"])/2
-                temp+=dt*(drift+(sign*recovery/len(zones) if n in zones else 0))
+                temp+=dt*drift
+                if n in zones:
+                    temp=driven_temperature(temp,dt*sign*recovery/len(zones),c["rooms"][n]["targets"][previous[n]])
                 temps[n]=temp
             for _,n,_ in active:
                 lo,hi=c["rooms"][n]["band"]

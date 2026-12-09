@@ -130,3 +130,97 @@ def observe_cycle(t, s, c, state):
             if (proposal and proposal["mode"]==mode and proposal["rooms"]==zones
                     and 0<=sec-proposal["epoch"]<=60*c.get("feedback_gap_min",16)):
                 state["cycle"]["preceding_advice"]=proposal
+
+
+def validated(values, default):
+    """Fit prior observations and require improvement on the latest held-out value."""
+    if len(values) < 4:
+        return default
+    fitted = bounded(median(values[:-1]), default*.5, default*1.5)
+    if abs(values[-1]-fitted) >= abs(values[-1]-default):
+        return default
+    return default + (fitted-default)*min(1., (len(values)-3)/6)
+
+
+def group_key(zones, mode):
+    return mode + "/" + "|".join(sorted(zones))
+
+
+def group_recovery(state, zones, mode, default):
+    values = state.get("group_rates", {}).get(group_key(zones, mode), [])
+    return validated(values, default)
+
+
+def observe_group(t, s, c, state):
+    zones = sorted(s.get("active_rooms", []))
+    mode = s.get("running_mode")
+    sec = t.timestamp()
+    if sec <= state.get("group_epoch", 0):
+        return
+    prev = state.get("group_epoch", sec)
+    previous_mode = state.get("group_mode")
+    state.update(group_mode=mode, group_epoch=sec)
+    trial = state.get("group_trial")
+    bad = s.get("contact_bad") or s.get("manual") or s.get("timer")
+    if trial:
+        temps = [s["rooms"].get(n, {}).get("temp") for n in trial["zones"]]
+        duration = (sec-trial["start"])/3600
+        if (bad or s.get("contact_changed", 0)>=trial["start"] or None in temps
+                or sec-prev>60*c.get("feedback_gap_min",16)
+                or (mode != "off" and (zones!=trial["zones"] or mode!=trial["mode"]))):
+            state.pop("group_trial")
+        elif mode=="off":
+            if 1/6<=duration<=3:
+                sign = 1 if trial["mode"]=="heat" else -1
+                rates = [sign*(end-start)/duration for end,start in zip(temps,trial["temps"])]
+                if all(.1<=v<=8 for v in rates):
+                    key = group_key(trial["zones"],trial["mode"])
+                    values = state.setdefault("group_rates", {}).setdefault(key, [])
+                    values.append(sum(rates))
+                    del values[:-9]
+            state.pop("group_trial")
+    elif previous_mode=="off" and mode in ("heat","cool") and len(zones)>1 and not bad:
+        temps = [s["rooms"].get(n, {}).get("temp") for n in zones]
+        if None not in temps:
+            state["group_trial"]=dict(start=sec, mode=mode, zones=zones, temps=temps)
+
+
+def calibrate_profiles(t, s, c, state):
+    """Compare hourly means with the unadjusted prediction captured before that hour."""
+    from .engine import number, stamp
+    hour = t.replace(minute=0, second=0, microsecond=0)
+    hours = s["forecast"]["hours"]
+    bucket = state.get("profile_hour", {})
+    if bucket and bucket["at"] > hour.isoformat():
+        return c["base_kw"], {}
+    if bucket and bucket["at"] != hour.isoformat():
+        previous_hour = stamp(bucket["at"]).hour
+        for field in ("load", "pv"):
+            samples = bucket.get(field, {})
+            expected = bucket.get("expected") if field=="pv" else c["base_kw"][previous_hour]
+            if len(samples)>=10 and expected and expected>=.1:
+                ratio = sum(samples.values()) / len(samples) / expected
+                add_sample(state, field+"/"+str(previous_hour), ratio)
+    if bucket.get("at") != hour.isoformat():
+        expected = bucket.get("next_pv") if bucket.get("next_at")==hour.isoformat() else None
+        bucket = state["profile_hour"] = dict(at=hour.isoformat(), expected=expected)
+    upcoming = (hour+timedelta(hours=1)).isoformat()
+    bucket.update(next_at=upcoming, next_pv=hours.get(upcoming, {}).get("pv"))
+    for field in ("pv","load"):
+        value = number(s.get(field))
+        when = s.get("telemetry_times", {}).get(field)
+        if value is None or value<0 or not when:
+            continue
+        observed = stamp(when)
+        if not hour<=observed<=t or (t-observed).total_seconds()>300:
+            continue
+        if field=="load" and (s.get("mode")!="off" or s.get("running_mode")!="off"):
+            continue
+        bucket.setdefault(field,{})[str(observed.minute//5)] = value
+    factors = {key: validated(values, 1.) for key,values in state.get("history",{}).items()
+               if key.startswith(("pv/","load/"))}
+    for at,row in hours.items():
+        if row["pv"] is not None:
+            row["pv"] *= factors.get("pv/"+str(stamp(at).hour),1.)
+    return [v*factors.get("load/"+str(i),1.) for i,v in enumerate(c["base_kw"])], {
+        k:round(v,3) for k,v in factors.items() if v!=1.}

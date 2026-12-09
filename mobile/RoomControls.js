@@ -7,7 +7,6 @@ import {formatWindows,parseWindows} from "./roomSchedules";
 export const livePanel=Platform.OS==="web" && typeof window!=="undefined" &&
   window.parent!==window && window.location.pathname.startsWith("/local/ehome/");
 const row={flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8};
-const choiceRow={...row,minHeight:44,paddingHorizontal:12,borderRadius:8};
 const title={color:p.limestone,fontWeight:"600",fontSize:15};
 const small={color:p.muted,fontSize:13};
 const button={paddingHorizontal:13,paddingVertical:10,borderRadius:8,backgroundColor:p.clayShade};
@@ -116,7 +115,6 @@ export function requestHousehold(fields){
 
 const automationDescriptions={
   Default:"Use the saved rooms with their schedules.",
-  Custom:"Choose which rooms can receive automatic comfort.",
   Holiday:"Pause automatic comfort until you return."
 };
 
@@ -126,7 +124,7 @@ export function AutomationType({mode,onSelect,busy=false}){
     <View accessibilityRole="radiogroup" accessibilityLabel="Automation type"
       style={{flexDirection:"row",gap:4,padding:4,backgroundColor:p.surface,borderRadius:10}}>
       {Object.keys(automationDescriptions).map(name=><Pressable key={name} accessibilityRole="radio"
-        accessibilityState={{checked:name===mode,disabled:busy}} disabled={busy} onPress={()=>onSelect(name)}
+        aria-checked={name===mode} accessibilityState={{checked:name===mode,disabled:busy}} disabled={busy} onPress={()=>onSelect(name)}
         style={{flex:1,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:7,backgroundColor:name===mode?p.clayShade:p.surface}}>
         <Text style={{fontWeight:name===mode?"700":"500",color:name===mode?p.terracotta:p.muted}}>{name}</Text>
       </Pressable>)}
@@ -135,52 +133,45 @@ export function AutomationType({mode,onSelect,busy=false}){
   </View>;
 }
 
-export function RoomSelection({names,preferences,busy=false,onChange}){
-  function toggle(name){
-    const {selected,main}=preferences;
-    const next=selected.includes(name)?selected.filter(n=>n!==name):[...selected,name];
-    onChange({selected:next,main:next.includes(main)?main:next[0]??null});
+export function RoomRow({name,detail,reading,preferences,names,busy=false,onChange,onEdit}){
+  const included=preferences?.selected.includes(name);
+  const main=preferences?.main===name;
+  function save(makeMain){
+    if(!preferences || busy || (makeMain && main))return;
+    const selected=names.filter(n=>n===name ? makeMain || !included : preferences.selected.includes(n));
+    const nextMain=makeMain ? name : selected.includes(preferences.main) ? preferences.main : selected[0]??null;
+    onChange({selected,main:nextMain});
   }
-  return <View style={{gap:8,padding:12,backgroundColor:p.surface,borderRadius:8}}>
-    <Text style={title}>Rooms included in advice</Text>
-    {names.map(name=>{
-      const included=preferences.selected.includes(name);
-      return <Pressable key={name} accessibilityRole="checkbox" accessibilityState={{checked:included}}
-        disabled={busy} onPress={()=>toggle(name)} style={{...choiceRow,backgroundColor:included?p.oliveShade:"transparent"}}>
-        <Text style={title}>{name}</Text><Text style={small}>{included?"✓ Included":"Excluded"}</Text>
-      </Pressable>;
-    })}
+  return <View style={{flexDirection:"row",alignItems:"center",backgroundColor:included?p.oliveShade:p.surface,borderRadius:8}}>
+    {preferences && <Pressable accessibilityRole="checkbox" accessibilityLabel={"Include "+name}
+      aria-checked={included} accessibilityState={{checked:included,disabled:busy}} disabled={busy} onPress={()=>save(false)}
+      style={{minWidth:44,minHeight:48,alignItems:"center",justifyContent:"center"}}>
+      <View style={{width:21,height:21,borderWidth:1.5,borderRadius:5,borderColor:included?p.olive:p.muted,
+        backgroundColor:included?p.olive:"transparent",alignItems:"center",justifyContent:"center"}}>
+        {included && <Text style={{color:p.charcoal,fontSize:15,fontWeight:"700"}}>✓</Text>}
+      </View>
+    </Pressable>}
+    <Pressable accessibilityRole="button" accessibilityLabel={name+(main?", main room":"")+", "+detail+", "+reading}
+      accessibilityHint="Tap for settings. Hold to make this the main room." disabled={busy}
+      onPress={onEdit} onLongPress={preferences?()=>save(true):undefined}
+      accessibilityActions={preferences?[{name:"makeMain",label:"Set as main room"}]:undefined}
+      onAccessibilityAction={e=>{if(e.nativeEvent.actionName==="makeMain")save(true);}}
+      style={{...row,flex:1,minHeight:58,paddingHorizontal:10,paddingVertical:8}}>
+      <View style={{flex:1,gap:3}}>
+        <View style={{flexDirection:"row",alignItems:"center",gap:6}}>
+          <Text style={{...title,flexShrink:1}}>{name}</Text>
+          {main && <Text style={{fontWeight:"700",color:p.amber,backgroundColor:p.clayShade,fontSize:12,
+            borderRadius:4,overflow:"hidden",paddingHorizontal:5,paddingVertical:2}}>M</Text>}
+        </View>
+        <Text style={small}>{detail}</Text>
+      </View>
+      <Text style={small}>{reading}{onEdit?"  ›":""}</Text>
+    </Pressable>
   </View>;
 }
 
-function RoomPreferences({data,busy,save}){
-  const [editor,edit]=useState(null);
-  const prefs=data.preferences;
-  function action(label,onPress,disabled=false,expanded){
-    return <Pressable accessibilityRole="button" accessibilityState={{expanded}} disabled={disabled||busy} onPress={onPress}
-      style={{...button,opacity:disabled||busy?0.5:1}}><Text style={{color:p.terracotta}}>{label}</Text></Pressable>;
-  }
-  const persist=next=>save({action:"preferences",...next,previous:prefs});
-  if(!prefs)return <Text style={small}>Update the household controller to edit room selection.</Text>;
-  return <View style={{gap:10}}>
-    {data.automationType && <AutomationType mode={data.automationType} busy={busy} onSelect={async mode=>{
-      if(mode!==data.automationType && !await save({action:"automationType",mode,previous:data.automationType}))return;
-      if(mode==="Custom")edit("selection");else edit(null);
-    }}/>}
-    <View style={row}><Text style={title}>{prefs.selected.length} {prefs.selected.length===1?"room":"rooms"} selected</Text>{action("Edit selection",()=>edit(editor==="selection"?null:"selection"),false,editor==="selection")}</View>
-    <View style={row}><View><Text style={small}>Adviser main zone</Text><Text style={title}>{prefs.main??"None selected"}</Text></View>
-      {action("Change adviser zone",()=>edit(editor==="main"?null:"main"),!prefs.selected.length,editor==="main")}</View>
-    {editor==="selection" && <RoomSelection names={data.rooms.map(r=>r.name)} preferences={prefs} busy={busy} onChange={persist}/>}
-    {editor==="main" && <View style={{gap:8,padding:12,backgroundColor:p.surface,borderRadius:8}}>
-      <Text style={title}>Choose adviser main zone</Text>
-      {prefs.selected.map(name=><Pressable key={name} accessibilityRole="button" accessibilityState={{selected:name===prefs.main}}
-        disabled={busy} style={{...choiceRow,backgroundColor:name===prefs.main?p.oliveShade:"transparent"}} onPress={async()=>{
-          if(await persist({selected:prefs.selected,main:name}))edit(null);
-        }}>
-        <Text style={title}>{name}</Text><Text style={small}>{prefs.main===name?"Current":"Choose"}</Text>
-      </Pressable>)}
-    </View>}
-  </View>;
+export function RoomHint(){
+  return <Text style={small}>Tap a room for settings. Hold to make it the main room (M).</Text>;
 }
 
 export function HouseholdRooms(){
@@ -204,13 +195,15 @@ export function HouseholdRooms(){
   return <View style={{gap:12}}>
     {error!=="" && <Text accessibilityLiveRegion="polite" style={{color:p.amber}}>{error}</Text>}
     {!data && !error && <Text style={small}>Reading room settings…</Text>}
-    {data && <RoomPreferences data={data} busy={pending} save={command}/>}
+    {data?.automationType && <AutomationType mode={data.automationType==="Custom"?"Default":data.automationType} busy={pending}
+      onSelect={mode=>{if(mode!==data.automationType)command({action:"automationType",mode,previous:data.automationType});}}/>}
+    {data && (data.preferences?<RoomHint/>:<Text style={small}>Update the household controller to edit room selection.</Text>)}
     {data?.rooms.map(r=><View key={r.name} style={{gap:8}}>
-      <Pressable accessibilityRole="button" accessibilityLabel={"Edit "+r.name+" settings"} disabled={pending||!r.mapped}
-        onPress={()=>R(room===r.name?null:r.name)} style={{...row,backgroundColor:r.open?p.oliveShade:p.surface,padding:12,borderRadius:8}}>
-        <View><Text style={title}>{r.name}</Text><Text style={small}>{r.band.join("–")} °C{Number.isFinite(r.target)?" · Target "+r.target+" "+r.unit:""}</Text></View>
-        <Text style={small}>{r.temp==null?"—":r.temp.toFixed(1)+" °C"}  ›</Text>
-      </Pressable>
+      <RoomRow name={r.name} reading={r.temp==null?"—":r.temp.toFixed(1)+" °C"}
+        detail={r.band.join("–")+" °C"+(Number.isFinite(r.target)?" · Target "+r.target+" "+r.unit:"")}
+        names={data.rooms.map(other=>other.name)} preferences={data.preferences} busy={pending}
+        onEdit={r.mapped?()=>R(room===r.name?null:r.name):undefined}
+        onChange={next=>command({action:"preferences",...next,previous:data.preferences})}/>
       {room===r.name && <TargetEditor name={r.name} value={r.target} unit={r.unit} min={r.min} max={r.max} step={r.step}
         editable={!!r.editableTarget} busy={pending} onSave={temperature=>command({action:"target",room:r.name,temperature})}/>}
       {room===r.name && Array.isArray(r.windows) && <ScheduleEditor name={r.name} windows={r.windows} busy={pending} onSave={windows=>command({action:"schedule",room:r.name,windows})}/>}

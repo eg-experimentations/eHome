@@ -2,7 +2,6 @@
 import asyncio
 from time import monotonic
 
-from .engine import user_summer_target, number
 
 
 def controls(state):
@@ -60,7 +59,7 @@ class Aircon:
                 eligible.add(name)
         return eligible
 
-    async def apply(self, proposal, config, owned, parked, now):
+    async def apply(self, proposal, demand, owned, parked):
         self.expiry = float("inf")
         main = self.mapping["system"]
         mode = proposal["mode"]
@@ -81,22 +80,16 @@ class Aircon:
                         not self.hass.states.get(e) or
                         self.hass.states.get(e).state not in ("off", "heat_cool") for e in entities)):
                 raise ValueError("check the temperature-controlled room climate mappings")
-            targets = {}
             for name in selected:
                 room = rooms[name]
                 entity = room["climate"]
-                if mode=="cool" and user_summer_target(now,name,config):
-                    # The zone thermostat owns this setpoint; preserve its native unit and precision.
-                    targets[name] = number(self.hass.states.get(entity).attributes.get("temperature"))
-                else:
-                    lo, hi = config["rooms"][name]["band"]
-                    target = round(lo + config["hysteresis"] if mode == "heat" else hi - config["hysteresis"])
-                    if self.mapping.get("climate_unit") == "°F":
-                        target = round(target * 9 / 5 + 32)
-                    targets[name] = target
-                    # MyZone can mirror a selected room's target on the master.
-                    self.expected.setdefault(main, {})[1] = target
-                    await self.command(entity, "set_temperature", {"temperature": target}, {1: target})
+                target = demand[name][mode+"_target"]
+                unit = self.hass.states.get(entity).attributes.get("temperature_unit") or self.mapping.get("climate_unit")
+                if unit == "°F":
+                    target = target*9/5+32
+                target = round(target,8)
+                self.expected.setdefault(main, {})[1] = target
+                await self.command(entity, "set_temperature", {"temperature": target}, {1: target})
                 if name not in self.eligible_rooms(parked):
                     raise ValueError("room excluded before opening")
                 await self.zone(room, True)
@@ -106,9 +99,12 @@ class Aircon:
                 option = rooms[ref]["myzone_option"]
                 await self.command(self.mapping["myzone"], "select_option", {"option": option}, {0: option})
             elif current.attributes.get("supported_features", 0) & 1:
-                target = targets[selected[0]]
-                if target is not None:
-                    await self.command(main, "set_temperature", {"temperature": target}, {1: target})
+                target = demand[selected[0]][mode+"_target"]
+                unit = current.attributes.get("temperature_unit") or self.mapping.get("climate_unit")
+                if unit=="°F":
+                    target = target*9/5+32
+                target = round(target,8)
+                await self.command(main, "set_temperature", {"temperature": target}, {1: target})
             for name, room in rooms.items():
                 if name not in selected and self.hass.states.get(room["climate"]).state != "off":
                     await self.zone(room, False)

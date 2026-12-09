@@ -59,8 +59,12 @@ def snapshot(t, get, mapping, c, weather, weather_issued):
         a=obj.attributes if obj else {}
         present=value(spec["presence"])
         opened=value(spec["open"]) if spec["open"] else (obj.state if obj else None)
-        rooms[n]=dict(temp=celsius(a.get("current_temperature"),mapping.get("climate_unit","°C")),
-                      setpoint=celsius(a.get("temperature"),mapping.get("climate_unit","°C")),
+        unit=a.get("temperature_unit") or mapping.get("climate_unit","°C")
+        step=number(a.get("target_temp_step"))
+        rooms[n]=dict(temp=celsius(a.get("current_temperature"),unit), unit=unit,
+                      minimum=number(a.get("min_temp")),maximum=number(a.get("max_temp")),
+                      step=step if step and step>0 else None,
+                      setpoint=celsius(a.get("temperature"),unit),
                       occupied={"on":True,"off":False}.get(present))
         knobs[n]=[opened,a.get("temperature")]
     timers=[value(mapping[k]) for k in ("timer_on","timer_off")]
@@ -75,23 +79,32 @@ def snapshot(t, get, mapping, c, weather, weather_issued):
     controls=[main.state if main else None,attrs.get("temperature"),attrs.get("fan_mode"),zone,knobs,active]
     unknown_guard = any(mapping[k] and value(mapping[k]) is None
                         for k in ("override","timer_on","timer_off"))
-    forecast={}
+    # Preserve each provider independently. Missing PV must not erase hourly temperatures.
+    hours={}
+    issues={"out":None,"pv":None}
+    if weather_issued:
+        try:
+            issues["out"]=stamp(weather_issued).isoformat()
+        except (TypeError,ValueError,AttributeError):
+            pass
+        for row in weather:
+            try:
+                at=stamp(row["datetime"]).isoformat()
+            except (TypeError,ValueError,KeyError,AttributeError):
+                continue
+            hours[at]={"out":celsius(row.get("temperature"),mapping.get("weather_unit","°C"))}
     pv_spec=mapping["pv_hourly"]
     pv_obj=state(pv_spec["entity"])
-    if weather_issued and pv_obj:
+    if pv_obj:
         try:
             issue=stamp(pv_obj.attributes[pv_spec["issued_attribute"]])
-            hourly={stamp(k).isoformat():float(v) for k,v in pv_obj.attributes[pv_spec["attribute"]].items()}
-            hours={}
-            for row in weather:
-                at=stamp(row["datetime"]).isoformat()
-                if at in hourly:
-                    hours[at]=dict(out=celsius(row["temperature"],mapping.get("weather_unit","°C")),pv=hourly[at])
-            if issue<=t and stamp(weather_issued)<=t:
-                forecast=dict(issued=min(issue,stamp(weather_issued)).isoformat(),hours=hours,
-                              issues={"pv":issue.isoformat(),"out":stamp(weather_issued).isoformat()})
+            values=pv_obj.attributes[pv_spec["attribute"]]
+            for k,v in values.items():
+                hours.setdefault(stamp(k).isoformat(),{})["pv"]=number(v)
+            issues["pv"]=issue.isoformat()
         except (TypeError,ValueError,KeyError,AttributeError):
             pass
+    forecast=dict(issues=issues,hours=hours,issued=min(issues.values()) if all(issues.values()) else None)
     select=state(mapping["myzone"])
     options=select.attributes.get("options",[]) if select else []
     capable=mapping["myzone_confirmed"] and zone not in (None,"Inactive") and all(

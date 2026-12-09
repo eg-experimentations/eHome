@@ -75,6 +75,14 @@ class IntegrationDryRun(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(unavailable["battery"])
             self.assertIsNone(unavailable["battery_limits"]["reserve_percent"])
             states["number.reserve"] = obj("20", unit_of_measurement="%")
+            states["synthetic.pvtime"].state = "unavailable"
+            await timers.call_args.args[1](T)
+            no_solar=hass.bus.async_fire.call_args.args[1]
+            self.assertEqual(no_solar["weather_forecast_age_min"],0)
+            self.assertIsNone(no_solar["solar_forecast_age_min"])
+            self.assertIsNone(no_solar["battery"])
+            self.assertIn("daylight solar",no_solar["battery_reason"])
+            states["synthetic.pvtime"].state = "1"
             omitted_hour = 19  # The sun sets partway through this hour.
             await timers.call_args.args[1](T)
             self.assertIsNone(hass.bus.async_fire.call_args.args[1]["battery"])

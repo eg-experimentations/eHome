@@ -1,6 +1,7 @@
 """Allocate the remaining daily HVAC minutes across occupied Perth hours."""
 from datetime import timedelta
 
+from .feedback import group_recovery
 from .engine import number, occupied, period
 
 
@@ -61,22 +62,26 @@ def compare_choices(now, snapshot, config, ledger, mode, zones, age, recovery, v
     """Compare a run and a pause under the same daily budget through Perth midnight."""
     if age is None or not 0 <= age <= config["forecast_minutes"]:
         return None
-    from .engine import flow
+    from .engine import driven_temperature, flow, room_call, schedule_boundary, thermostat_duty
     hours = snapshot.get("forecast", {}).get("hours", {})
     temperatures = {n: number(snapshot["rooms"].get(n, {}).get("temp")) for n in config["rooms"]}
     temperatures = {n: v for n, v in temperatures.items() if v is not None}
     rows = []
+    provisional=False
     at = now
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
-    first_end = min(midnight, now + timedelta(minutes=max(30, config["min_on"] if
-                    snapshot["mode"] == "off" else config["min_off"])))
+    first_end = min(midnight, now + timedelta(minutes=max(5, config["min_on"], config["min_off"])))
     while at < midnight:
         hour = at.replace(minute=0,second=0,microsecond=0)
         w = hours.get(hour.isoformat(), {})
         out, pv = number(w.get("out")), number(w.get("pv"))
-        if out is None or pv is None or pv < 0:
+        if out is None:
             return None
+        if pv is None or pv<0:
+            provisional=True
+            pv=0.
         end = min(midnight, hour+timedelta(hours=1), at+timedelta(minutes=15))
+        end = schedule_boundary(at,end,config["rooms"])
         if at < first_end < end:
             end = first_end
         present = [n for n in temperatures if occupied(config["rooms"][n],at,
@@ -85,32 +90,39 @@ def compare_choices(now, snapshot, config, ledger, mode, zones, age, recovery, v
                      config["rates"][period(at,config)]))
         at=end
     leak=config.get("pacing",{}).get("thermal_leak_per_hour",.09)
-    def project(run):
+    def project(run, threshold):
         windows=[]
+        load=[]
         temps=temperatures.copy()
         left=max(0,config.get("daily_aircon_hours",7)-ledger["seconds"]/3600)
         energy=(verified_soc*config["capacity"]/100 if verified_soc is not None else config["reserve"])
-        score=.15 if not run and snapshot["mode"] in ("heat","cool") else 0.
+        comfort = cost = 0.
+        starts = 0
+        risk = {}
         previous=snapshot["mode"]
+        previous_zones=set()
         for at,dt,out,pv,present,rate in rows:
             active=[]
             operating="off"
             if at < first_end:
                 if run:
-                    active=zones
+                    active=[n for n in zones if n in present]
                     operating=mode
             else:
                 calls=[]
                 for n in present:
-                    lo,hi=config["rooms"][n]["band"]
+                    room=config["rooms"][n]
                     drifted=temps[n]+dt*leak*(out-temps[n])
-                    if drifted<lo:
-                        calls.append((lo-drifted,n,"heat"))
-                    elif drifted>hi:
-                        calls.append((drifted-hi,n,"cool"))
+                    call=room_call(temps[n],drifted,room["band"],room["targets"],
+                                   previous if n in previous_zones else "off")
+                    lo, hi = room["band"]
+                    severity = max(lo-drifted, drifted-hi, 0.)
+                    if call!="off" and (severity >= threshold or n in previous_zones):
+                        calls.append((severity,room["priority"],n,call))
                 if calls:
-                    operating=max(calls)[2]
-                    active=[n for _,n,m in calls if m==operating]
+                    operating=max(calls)[3]
+                    active=[n for _,_,n,m in calls if m==operating]
+            denied = set(active) if left+1e-8 < dt else set()
             if left+1e-8 < dt:
                 active=[]
                 operating="off"
@@ -119,26 +131,54 @@ def compare_choices(now, snapshot, config, ledger, mode, zones, age, recovery, v
                 if windows and windows[-1]["end"]==at.isoformat() and windows[-1]["zones"]==active and windows[-1]["mode"]==operating:
                     windows[-1]["end"]=end
                 else:
-                    windows.append(dict(start=at.isoformat(),end=end,zones=list(active),mode=operating))
+                    windows.append(dict(start=at.isoformat(),end=end,zones=list(active),mode=operating,
+                                        targets_c={n:config["rooms"][n]["targets"][operating] for n in active}))
                 left-=dt
                 if previous=="off":
-                    score+=.05
+                    starts+=1
+            previous_zones=set(active)
             previous=operating
-            energy,imp,exp,_=flow(energy,pv,config["base_kw"][at.hour]+
-                                  (config["hvac_kw"] if active else 0),dt,0,config)
-            # Convert forecast AUD into the same planning score as comfort penalties.
-            score+=4*(imp*rate-exp*config["feed"])
+            rate_c = group_recovery(config.get("_feedback", {}), active, operating, recovery)
+            duty=thermostat_duty(temps,active,operating,config["rooms"],leak,out,dt,rate_c)
+            kw=config["hvac_kw"]*duty
+            if active:
+                windows[-1]["expected_kwh"]=windows[-1].get("expected_kwh",0.)+kw*dt
+            if kw>0:
+                load.append(dict(start=at.isoformat(),end=(at+timedelta(hours=dt)).isoformat(),kw=kw))
+            energy,imp,exp,_=flow(energy,pv,config["base_kw"][at.hour]+kw,dt,0,config)
+            if not provisional:
+                cost+=imp*rate-exp*config["feed"]
             for n,temp in temps.items():
-                drive=(recovery if operating=="heat" else -recovery)/len(active) if n in active else 0.
-                next_temp=temp+dt*(leak*(out-temp)+drive)
+                drive=(rate_c if operating=="heat" else -rate_c)/len(active) if n in active else 0.
+                next_temp=temp+dt*leak*(out-temp)
+                if n in active:
+                    next_temp=driven_temperature(next_temp,dt*drive,config["rooms"][n]["targets"][operating])
                 temps[n]=next_temp
                 if n in present:
                     lo,hi=config["rooms"][n]["band"]
                     gap=max(0,lo-next_temp,next_temp-hi)
-                    score+=dt*(gap+gap**2)
-        return score-4*energy*config["eta_d"]*config["rates"][period(midnight,config)], windows
-    paused=project(False)
-    return (project(True) if zones else paused),paused
+                    comfort+=dt*((1. if gap>0 else 0.)+gap+gap**2)
+                    if gap and n in denied:
+                        entry = risk.setdefault(n, dict(minutes=0., worst_c=0.))
+                        entry["minutes"] += dt*60
+                        entry["worst_c"] = max(entry["worst_c"], gap)
+        if not provisional:
+            cost-=energy*config["eta_d"]*config["rates"][period(midnight,config)]
+        return dict(spare_minutes=left*60, comfort=comfort, cost=cost, starts=starts, windows=windows,
+                    load=load, provisional=provisional, budget_risk=risk)
+
+    def best(run):
+        candidates = [project(run, threshold) for threshold in (0., .75, 1.5)]
+        return preferred(candidates)
+    paused = best(False)
+    return (best(True) if zones else paused), paused
+
+
+def preferred(candidates):
+    # Permit five weighted discomfort-minutes of difference across all occupied rooms.
+    minimum = min(p["comfort"] for p in candidates)
+    close = [p for p in candidates if p["comfort"] <= minimum + 5/60]
+    return min(close, key=lambda p: (p["cost"], p["starts"], p["comfort"]))
 
 
 def choose(t, s, c, demands, desired, age, recovery, soc, elapsed):
@@ -151,18 +191,25 @@ def choose(t, s, c, demands, desired, age, recovery, soc, elapsed):
     choices=compare_choices(t,s,c,s["runtime_ledger"],mode,zones,age,recovery,soc)
     if choices and mode in ("heat","cool"):
         daily["method"]="forecast comparison"
-        (run_score,_),(pause_score,_)=choices
-        daily.update(projected_run_score=round(run_score,3),projected_pause_score=round(pause_score,3))
-        if abs(run_score-pause_score)>.02:
-            daily["deferred"]=pause_score<run_score
-    # Batch continuing demand into sessions; the normal thermostat can still stop at any poll.
-    continuing=actual==mode and actual in ("heat","cool")
-    cheap_allocation=period(t,c)=="cheap" and daily["hourly_allowance_minutes"]>=required
-    if continuing and (elapsed<c["session_minutes"] or cheap_allocation):
+        run, pause = choices
+        daily.update(projected_run_score=round(run["comfort"],3),
+                     projected_pause_score=round(pause["comfort"],3))
+        daily["deferred"] = preferred([pause, run]) is pause
+        # Replanning every five minutes can keep postponing the same occupied demand.
+        # Serve an actual excursion when this hour has allowance or the day has a spare cycle.
+        if (run["spare_minutes"] >= c["min_on"] or daily["hourly_allowance_minutes"] >= required) and any(
+                not demands[n]["band"][0] <= demands[n]["temp"] <= demands[n]["band"][1]
+                for n in zones if n in demands):
+            daily["deferred"] = False
+    elif actual==mode and actual in ("heat","cool") and elapsed<c["session_minutes"]:
         daily["deferred"]=False
     remaining=c.get("daily_aircon_hours",7)*60-s["runtime_ledger"]["seconds"]/60
     if mode in ("heat","cool") and remaining-daily["protected_minutes"]<required:
         daily["deferred"]=True
     if choices:
-        daily["projected_windows"]=choices[1 if daily["deferred"] else 0][1]
+        chosen=choices[1 if daily["deferred"] else 0]
+        daily.update(projected_windows=chosen["windows"],projected_hvac_load=chosen["load"],
+                     provisional=chosen["provisional"], budget_risk=chosen["budget_risk"])
+        if chosen["provisional"]:
+            daily["method"]="provisional comfort forecast"
     return daily

@@ -27,6 +27,9 @@ async def async_setup(hass, config):
     c,mapping=await hass.async_add_executor_job(read_files)
     store=Store(hass,1,"perth_adviser.memory")
     memory=await store.async_load() or {}
+    if memory.get("automation_type") == "Custom":
+        memory["automation_type"] = "Default"
+        await store.async_save(memory)
     for name, band in memory.get("comfort_bands", {}).items():
         if name in c["rooms"]:
             c["rooms"][name]["band"] = band
@@ -68,7 +71,8 @@ async def async_setup(hass, config):
                 await require_control(call, name)
             if call.data.get("previous") != memory.get("automation_type", "Default"):
                 raise HomeAssistantError("Automation type changed. Refresh and try again.")
-            changes = {"automation_type": mode, "peak_pacing": {}}
+            # Older panels can still send the retired Custom label.
+            changes = {"automation_type": "Default" if mode == "Custom" else mode, "peak_pacing": {}}
             await store.async_save({**memory, **changes})
             memory.update(changes)
             sensor = hass.states.get("sensor.perth_household_advice")
@@ -186,7 +190,7 @@ async def async_setup(hass, config):
             stop=dict(mode="off",zones=[],reference=None)
             aircon.expected.clear()
             try:
-                await aircon.apply(stop,c,True,memory.setdefault("controller_closed_rooms",{}),now)
+                await aircon.apply(stop,{},True,memory.setdefault("controller_closed_rooms",{}))
             except (HomeAssistantError, TimeoutError, ValueError) as exc:
                 _LOG.warning("Daily aircon budget stop unconfirmed: %s",exc)
                 arm(memory,datetime.now(PERTH),retry=True)
@@ -228,7 +232,7 @@ async def async_setup(hass, config):
                         blocking=True,return_response=True),20)
                     weather=response[key]["forecast"]
                     source=hass.states.get(key)
-                    if source:
+                    if source and source.state not in ("unknown","unavailable"):
                         attr=mapping["weather_issued_attribute"]
                         issued=source.attributes.get(attr) if attr else source.last_updated
                         # Some hourly feeds start at the next whole hour. Use the live
@@ -243,45 +247,39 @@ async def async_setup(hass, config):
                 except (HomeAssistantError,TimeoutError,KeyError,TypeError):
                     _LOG.warning("Hourly weather unavailable")
             s=snapshot(now,hass.states.get,mapping,c,weather,issued)
-            if mapping.get("solar_config_entry") and issued:
+            forecast=s["forecast"]
+            if mapping.get("solar_config_entry"):
                 try:
                     response=await asyncio.wait_for(hass.services.async_call(
                         "forecast_solar","get_forecast",{"config_entry":mapping["solar_config_entry"],
                         "resolution":"hourly"},blocking=True,return_response=True),20)
                     source=hass.states.get(mapping["solar_update_entity"])
+                    if source is None or source.state in ("unknown","unavailable"):
+                        raise ValueError("solar forecast timestamp unavailable")
                     attr=mapping.get("solar_issued_attribute")
                     solar_time=stamp(source.attributes[attr] if attr else source.last_updated)
-                    if solar_time<=now and stamp(issued)<=now:
-                        # The request uses full hourly buckets: Wh / 1000 gives mean kW.
-                        values=response.get("wh_period", response.get("watts", {}))
-                        power={stamp(k):float(v)/1000 for k,v in values.items()}
-                        covered_days={at.date() for at in power}
-                        daylight={}
-                        hours={}
-                        for row in weather:
-                            at=stamp(row["datetime"])
-                            if at in power:
-                                pv=power[at]
-                            elif at.date() in covered_days:
-                                from homeassistant.helpers.sun import get_astral_event_date
-                                if at.date() not in daylight:
-                                    daylight[at.date()]=tuple(get_astral_event_date(hass,event,at.date())
-                                                              for event in ("sunrise","sunset"))
-                                sunrise,sunset=daylight[at.date()]
-                                if not (sunrise and sunset and
-                                        (at+timedelta(hours=1)<=sunrise or at>=sunset)):
-                                    continue
-                                pv=0.
-                            else:
-                                continue
-                            out=float(row["temperature"])
-                            if mapping.get("weather_unit")=="°F":
-                                out=(out-32)*5/9
-                            hours[at.isoformat()]=dict(out=out,pv=pv)
-                        s["forecast"]=dict(issued=min(stamp(issued),solar_time).isoformat(),hours=hours,
-                                           issues={"pv":solar_time.isoformat(),"out":stamp(issued).isoformat()})
+                    values=response.get("wh_period",response.get("watts",{}))
+                    power={stamp(k).isoformat():number(v) for k,v in values.items()}
+                    for hour in forecast["hours"].values():
+                        hour.pop("pv",None)
+                    for at,v in power.items():
+                        if v is not None:
+                            forecast["hours"].setdefault(at,{})["pv"]=v/1000
+                    forecast["issues"]["pv"]=solar_time.isoformat()
                 except (HomeAssistantError,TimeoutError,KeyError,TypeError,ValueError,AttributeError):
                     _LOG.warning("Hourly solar forecast unavailable")
+            issues=forecast["issues"]
+            forecast["issued"]=min(issues.values()) if all(issues.values()) else None
+            daylight={}
+            for key,hour in forecast["hours"].items():
+                at=stamp(key)
+                if at.date() not in daylight:
+                    from homeassistant.helpers.sun import get_astral_event_date
+                    daylight[at.date()]=tuple(get_astral_event_date(hass,event,at.date())
+                                              for event in ("sunrise","sunset"))
+                sunrise,sunset=daylight[at.date()]
+                if sunrise and sunset and (at+timedelta(hours=1)<=sunrise or at>=sunset):
+                    hour["dark"]=True
             s["time"]=datetime.now(PERTH).isoformat()
             working=deepcopy(memory)
             if automatic:
@@ -348,7 +346,7 @@ async def async_setup(hass, config):
             d["room_controls"] = room_controls()
             forecast = s.get("forecast") or {}
             d["solar_forecast"] = {
-                "issued": (forecast.get("issues") or {}).get("pv") or forecast.get("issued"),
+                "issued": (forecast.get("issues") or {}).get("pv"),
                 "max_age_minutes": c["forecast_minutes"],
                 "hours": {at: row["pv"] for at, row in forecast.get("hours", {}).items()
                           if number(row.get("pv")) is not None and row["pv"] >= 0},
@@ -366,7 +364,7 @@ async def async_setup(hass, config):
                         if s["manual"] or s["timer"] or aircon.manual:
                             raise ValueError("household override active")
                         aircon.expected.clear()
-                        await aircon.apply(d["action"],c,s["sim_owned"],parked,budget_time)
+                        await aircon.apply(d["action"],d["demand"],s["sim_owned"],parked)
                         mode=d["action"]["mode"]
                         if mode=="off":
                             working.pop("aircon_owned",None)

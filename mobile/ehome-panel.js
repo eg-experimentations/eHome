@@ -20,10 +20,10 @@ class EHomePanel extends HTMLElement {
     const rooms=Object.entries(config.rooms).map(([name,room])=>{
       const zone=states[room.entity];
       const raw=zone?.attributes.current_temperature;
-      const temp=Number.isFinite(raw) ? (config.unit==="°F" ? (raw-32)*5/9 : raw) : null;
       const a=zone?.attributes??{};
       const unit=a.temperature_unit??config.unit??"°C";
       const target=Number.isFinite(a.temperature)?a.temperature:null;
+      const temp=Number.isFinite(raw) ? (unit==="°F" ? (raw-32)*5/9 : raw) : null;
       const step=a.target_temp_step;
       const editableTarget=["off","heat_cool"].includes(zone?.state) && (a.supported_features & 1)!==0 &&
         target!==null && Number.isFinite(a.min_temp) && Number.isFinite(a.max_temp) &&
@@ -58,8 +58,8 @@ class EHomePanel extends HTMLElement {
       if (!sensor?.attributes.telemetry || ["unknown","unavailable"].includes(sensor.state))
         throw new Error("Household adviser readings are unavailable.");
       const {telemetry,time,reason,battery_limits,battery,battery_reason,aircon_status}=sensor.attributes;
-      return {limits:battery_limits,projected:battery?.projected_kwh,gridCharge:battery?.grid_kwh,
-        assessment:battery_reason,controller:aircon_status,power:telemetry,solarForecast:sensor.attributes.solar_forecast,acWindows:sensor.attributes.daily_runtime_plan?.projected_windows,updated:time || sensor.last_updated,reason,dailyTotals:this.dailyTotals()};
+      return {limits:battery_limits,projected:battery?.projected_kwh,peakEnd:battery?.expected_peak_end_kwh,gridCharge:battery?.grid_kwh,
+        budgetRisk:sensor.attributes.daily_runtime_plan?.budget_risk,provisionalAC:sensor.attributes.daily_runtime_plan?.provisional,assessment:battery_reason,controller:aircon_status,power:telemetry,solarForecast:sensor.attributes.solar_forecast,acWindows:sensor.attributes.daily_runtime_plan?.projected_windows,updated:time || sensor.last_updated,reason,dailyTotals:this.dailyTotals()};
     }
     const before=this.roomState();
     if (data.action==="read") return before;

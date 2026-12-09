@@ -35,13 +35,6 @@ import {
   Pause,
   Play,
   Wind,
-  Sofa,
-  BedDouble,
-  BedSingle,
-  Monitor,
-  Armchair,
-  DoorOpen,
-  Dumbbell,
   Power,
   Zap,
   Radio,
@@ -51,7 +44,7 @@ import {
 import { ControllerStatus } from "./ControllerStatus";
 import {roomSchedules,scheduled,formatWindows} from "./roomSchedules";
 import {HouseholdOverview, DecisionCard} from "./HouseholdOverview";
-import {RoomSelection, AutomationType, TargetEditor, ScheduleEditor, HouseholdRooms, livePanel, ManualControl, RangeEditor} from "./RoomControls";
+import {RoomRow, RoomHint, AutomationType, TargetEditor, ScheduleEditor, HouseholdRooms, livePanel, ManualControl, RangeEditor} from "./RoomControls";
 import {RoiReport} from "./RoiReport";
 import { Activity } from "./Activity";
 import { sharedEnabled, SharedHistory, NextPlannedAC } from "./SharedHistory";
@@ -87,15 +80,6 @@ const row = { flexDirection: "row", alignItems: "center" },
     paddingVertical: 10,
     gap: 12,
   };
-const icons = {
-  Sofa,
-  BedDouble,
-  BedSingle,
-  Monitor,
-  Armchair,
-  DoorOpen,
-  Dumbbell,
-};
 const nav = [
   ["Overview", LayoutDashboard],
   ["Energy", Zap],
@@ -294,7 +278,6 @@ export default function App() {
     [logPage, setLogPage] = useState(null),
     [reportDay, setReportDay] = useState(0),
     [roiDay,setRoiDay] = useState(1),
-    [editingSelection, setEditingSelection] = useState(false),
     [loaded, L] = useState(false),
     [live, Live] = useState(true),
     [now, N] = useState(820),
@@ -314,7 +297,7 @@ export default function App() {
       .then((s) => {
         if (s) {
           let v = JSON.parse(s);
-          M(({ Normal: "Default", "Selected rooms": "Custom" })[v.mode] || v.mode || "Default");
+          M(v.mode==="Holiday"?"Holiday":"Default");
           const migrate=name=>name==="Main bedroom" ? "Bedroom 1" : name;
           const selection=v.selected.map(migrate);
           Sel(selection);
@@ -347,7 +330,6 @@ export default function App() {
     target = manualMode!=="off" ? "Manual "+(manualMode==="heat"?"heating":"cooling") : allow.length ? "Reassess room comfort" : "Comfort paused",
     next = Math.floor(now / 15 + 1) * 15;
   const go = (t) => {
-      setEditingSelection(false);
       setTab(t);
       setLogPage(null);
       S("");
@@ -415,51 +397,11 @@ export default function App() {
     );
   }
   function roomsList() {
-    return rooms
-      .map(([name, temp, lo, hi, icon], i) => {
-        const Icon = icons[icon];
-        return (
-          <Pressable
-            key={name}
-            accessibilityRole="button"
-            onPress={() => openRoom(i)}
-            style={({ hovered }) => ({
-              ...between,
-              gap: 7,
-              paddingVertical: 10,
-              paddingHorizontal: 10,
-              borderRadius: 8,
-              backgroundColor: hovered ? "#39342c" : allow.includes(name) ? palette.oliveShade : "transparent",
-              borderBottomWidth: 1,
-              borderColor: "#39322b",
-            })}
-          >
-            <View style={{ ...row, gap: 10 }}>
-              <View
-                style={{
-                  padding: 9,
-                  backgroundColor: "#322b24",
-                  borderRadius: 10,
-                }}
-              >
-                <Icon size={18} color={allow.includes(name) ? palette.olive : palette.stone} />
-              </View>
-              <View>
-                <T size={14} bold>
-                  {name}
-                </T>
-                <T size={11} color={C.muted}>
-                  {allow.includes(name) ? "Eligible" : "Excluded"} · {lo}–{hi}°C · Target {targets[name]??24}°C
-                </T>
-              </View>
-            </View>
-            <View style={{ ...row, gap: 7 }}>
-              <T bold>{tempAt(now, 0, i).toFixed(1)}°</T>
-              <ChevronRight size={14} color={C.muted} />
-            </View>
-          </Pressable>
-        );
-      });
+    const names=rooms.map(([name])=>name);
+    return rooms.map(([name,,lo,hi],i)=><RoomRow key={name} name={name} names={names} busy={!loaded}
+      preferences={{selected,main:mainZone}} detail={lo+"–"+hi+" °C · Target "+(targets[name]??24)+" °C"}
+      reading={tempAt(now,0,i).toFixed(1)+" °C"} onEdit={()=>openRoom(i)}
+      onChange={next=>{Sel(next.selected);setMainZone(next.main);}}/>);
   }
   function overview() {
     return (
@@ -644,8 +586,8 @@ export default function App() {
                 <T size={wide ? 35 : 28} bold style={{ letterSpacing: -1.25 }}>
                   {tab === "Overview" ? "Household overview" : logPage || tabLabel(tab)}
                 </T>
-                {tab !== "Rooms" && <T size={13} color={tab === "Overview" ? powerColors.battery : C.muted}>
-                  {tab === "Overview" && livePanel ? "Household adviser" : tab === "Overview" ? (power.battery < 0 ? "Charging" : "Discharging")+" · "+clock(now)+" AWST" : tab === "Energy" && livePanel ? "AlphaESS · Household energy" : tab==="History & plan" && livePanel ? "Household activity and outlook" : shared ? "Household archive" : logPage ? "Reports" : hints[tab]}
+                {tab !== "Rooms" && !(tab === "Overview" && livePanel) && <T size={13} color={tab === "Overview" ? powerColors.battery : C.muted}>
+                  {tab === "Overview" ? (power.battery < 0 ? "Charging" : "Discharging")+" · "+clock(now)+" AWST" : tab === "Energy" && livePanel ? "AlphaESS · Household energy" : tab==="History & plan" && livePanel ? "Household activity and outlook" : shared ? "Household archive" : logPage ? "Reports" : hints[tab]}
                 </T>}
               </View>
               {tab === "Overview" && !livePanel && <Btn onPress={edit} style={{ ...outline, padding: 10 }}>
@@ -664,23 +606,9 @@ export default function App() {
             {tab === "Rooms" && !livePanel && (
               <View style={card}>
                 <AutomationType mode={mode} onSelect={name=>{
-                  if(name==="Custom"){M(name);setEditingSelection(true);}
-                  else {setEditingSelection(false);M(name);if(name==="Holiday")setManualMode("off");}
+                  M(name);if(name==="Holiday")setManualMode("off");
                 }}/>
-                <View style={{...between,flexWrap:"wrap",gap:8}}>
-                  <T bold size={18}>{"Rooms · " + allow.length + " eligible"}</T>
-                  <Btn label="Edit selection" style={{backgroundColor:palette.clayShade,minHeight:44,paddingHorizontal:14}} onPress={()=>setEditingSelection(open=>!open)}>
-                    <SlidersHorizontal size={16} color={palette.terracotta}/><T bold color={palette.terracotta}>Edit selection</T>
-                  </Btn>
-                </View>
-                {editingSelection && <RoomSelection names={rooms.map(([name])=>name)} preferences={{selected,main:mainZone}}
-                  onChange={next=>{Sel(next.selected);setMainZone(next.main);M("Custom");}}/>}
-                <View style={{...between,gap:12,paddingVertical:10}}>
-                  <View style={{gap:3}}><Label>MAIN ZONE</Label><T bold>{mainZone || "None selected"}</T></View>
-                  <Btn label="Change main zone" disabled={!selected.length} style={outline} onPress={()=>S("mainZone")}>
-                    <T>Change</T><ChevronDown size={14} color={C.muted}/>
-                  </Btn>
-                </View>
+                <RoomHint/>
                 {roomsList()}
                 <ManualControl state={manualMode} modes={["cool","heat"]} canStart={allow.length>0} onPower={setManualMode}/>
               </View>
@@ -810,7 +738,6 @@ export default function App() {
                     energy: "Energy readings",
                     room: rooms[room][0],
                     roompick: "Choose a room",
-                    mainZone: "Choose main zone",
                     dailyReport: dateName(reportDay,true),
                     issue: incident.title,
                   }[sheet]
@@ -821,13 +748,6 @@ export default function App() {
               </Btn>
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10 }}>
-              {sheet === "mainZone" && selected.map(name=>(
-                <Btn key={name} label={"Use "+name+" as main zone"} style={{...between,paddingVertical:13,paddingHorizontal:12,
-                  borderRadius:8,backgroundColor:mainZone===name?palette.oliveShade:"transparent"}}
-                  onPress={()=>{setMainZone(name);S("");}}>
-                  <T>{name}</T>{mainZone===name && <Check color={C.lime} size={18}/>}
-                </Btn>
-              ))}
               {sheet === "dailyReport" && report && <>
                 <Label>{reportDay ? "FULL DAY" : "TODAY THROUGH "+clock(now)} · AWST</Label>
                 <DataRow label="Net electricity cost" value={money(report.netCost)}/>
@@ -843,7 +763,7 @@ export default function App() {
                   <T bold>View readings and temperature history</T></Btn>
               </>}
               {sheet === "mode" &&
-                ["Default", "Custom", "Holiday"].map((n, i) => (
+                ["Default", "Holiday"].map((n, i) => (
                   <Btn
                     key={n}
                     style={{
@@ -852,12 +772,6 @@ export default function App() {
                       justifyContent: "space-between",
                     }}
                     onPress={() => {
-                      if (i === 1) {
-                        go("Rooms");
-                        M("Custom");
-                        setEditingSelection(true);
-                        return;
-                      }
                       if(n==="Holiday") setManualMode("off");
                       M(n);
                       S("");
@@ -869,7 +783,6 @@ export default function App() {
                         {
                           [
                             "Use the saved rooms with their schedules.",
-                            "Choose which rooms can receive automatic comfort.",
                             "Pause automatic comfort until you return.",
                           ][i]
                         }

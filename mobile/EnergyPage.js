@@ -1,3 +1,4 @@
+import {EnergyTooltip} from "./EnergyTooltip";
 import {chartAxes,ChartAxes,useEnergyChartHeight} from "./ChartAxes";
 import React, { useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -83,10 +84,8 @@ export function EnergyPage({ now, DayPick }) {
       <Text style={{...ink,fontSize:20,fontWeight:"700"}}>{title}</Text>
       <DayPick day={day} setDay={d=>{setDay(d);inspect(null);}}/>
     </View>
-    <View><Text style={muted}>{clock(cursor)} AWST{direction ? " · "+direction : ""}</Text>
-      <Text style={{color,fontSize:34,fontVariant:["tabular-nums"]}}>{v.toFixed(percent?0:2)} {unit}</Text></View>
     <View accessible focusable accessibilityRole="adjustable" accessibilityLabel="Inspect energy trend"
-      accessibilityValue={{min:0,max:end,now:cursor,text:clock(cursor)}}
+      accessibilityValue={{min:0,max:end,now:cursor,text:clock(cursor)+" AWST, "+title+", "+v.toFixed(percent?0:2)+" "+unit}}
       onLayout={e=>size(e.nativeEvent.layout.width)} {...gestures} style={{touchAction:"none"}}>
       <View pointerEvents="none"><Svg width="100%" height={chartHeight}>
         <ChartAxes axes={axes}/>
@@ -94,6 +93,8 @@ export function EnergyPage({ now, DayPick }) {
         <Path d={line} stroke={color} strokeWidth={2} fill="none"/>
         <Line x1={x(cursor)} x2={x(cursor)} y1={12} y2={bottom} stroke={palette.muted} strokeDasharray="3 4"/>
         <Circle cx={x(cursor)} cy={y(v)} r={4} fill={color}/>
+        {minute!=null && <EnergyTooltip axes={axes} cursor={x(cursor)} pointY={y(v)} time={clock(cursor)}
+          metric={direction?component+" · "+direction:title} reading={v.toFixed(percent?0:2)+" "+unit} color={color}/>}
       </Svg></View>
     </View>
     <Text style={muted}>Drag across the trend to inspect a reading.</Text>
