@@ -50,7 +50,7 @@ import {
 } from "lucide-react-native";
 import { ControllerStatus } from "./ControllerStatus";
 import {roomSchedules,scheduled,formatWindows} from "./roomSchedules";
-import {HouseholdOverview} from "./HouseholdOverview";
+import {HouseholdOverview, DecisionCard} from "./HouseholdOverview";
 import {AutomationType, TargetEditor, ScheduleEditor, HouseholdRooms, livePanel, ManualControl, RangeEditor} from "./RoomControls";
 import {RoiReport} from "./RoiReport";
 import { Activity } from "./Activity";
@@ -235,14 +235,21 @@ function EnergyTotals({totals={}}) {
     ["Battery",["Discharged",totals.discharged,powerColors.battery],["Charged",totals.charged,powerColors.charge]],
     ["Grid",["Exported",totals.exported,powerColors.grid],["Imported",totals.imported,powerColors.grid]],
   ];
-  return <View style={{gap:12}}>
-    <Head title="Today’s energy totals"/>
-    <View style={{flexDirection:"row",gap:8}}>
-      {columns.map(([heading,...metrics])=><View key={heading} style={{flex:1,gap:12}}>
-        <Label>{heading.toUpperCase()}</Label>
-        {metrics.map(([label,value,color])=><View key={label} style={{gap:2}}>
+  return <View style={{gap:4,paddingVertical:6}}>
+    <View style={{...between,gap:8}}>
+      <Head title="Today’s energy totals"/>
+      <T size={12} color={C.muted}>kWh</T>
+    </View>
+    <View style={{flexDirection:"row",justifyContent:"space-between",gap:10}}>
+      {columns.map(([heading,...metrics])=><View key={heading} style={{flexShrink:1,minWidth:70}}>
+        <View style={{paddingVertical:9,borderBottomWidth:1,borderColor:C.line}}>
+          <Label>{heading.toUpperCase()}</Label>
+        </View>
+        {metrics.map(([label,value,color])=><View key={label} style={{gap:2,paddingTop:10}}>
           <T size={12} color={C.muted}>{label}</T>
-          <T size={18} bold color={color}>{Number.isFinite(value) ? <>{value.toFixed(1)} <T size={11} color={C.muted}>kWh</T></> : "—"}</T>
+          <T size={21} bold color={color} style={{fontVariant:["tabular-nums"],lineHeight:25}}>
+            {Number.isFinite(value)?value.toFixed(1):"—"}
+          </T>
         </View>)}
       </View>)}
     </View>
@@ -465,24 +472,19 @@ export default function App() {
             <Btn label="Inspect energy readings" onPress={()=>S("energy")} style={{alignSelf:"flex-start",paddingHorizontal:0}}>
               <T size={13} color={C.muted}>Energy readings</T><ArrowUpRight size={14} color={C.muted}/>
             </Btn>
+            <View style={{gap:7,marginTop:10}}>
+            <Head title="Battery charge"/>
+            <T size={26} bold color={powerColors.charge}>{power.soc}% <T size={14} color={C.muted}>· {(power.soc*.12).toFixed(1)} of 12 kWh</T></T>
+            <DataRow label="Backup reserve" value="1.5 kWh"/><DataRow label="15:00 projection" value="96%"/>
+            </View>
           </View>
           <View style={{flex:split?1:undefined,gap:8}}>
             <Head title="Energy today" link="Energy" onPress={()=>go("Energy")}/>
             <EnergyToday now={now}/>
           </View>
         </View>
-        <View style={{...between,flexWrap:"wrap",gap:10,paddingVertical:12}}>
-          <View style={{gap:4}}><Label>NEXT DECISION · {clock(next)}</Label><T bold>{target}</T></View>
-          <Btn onPress={()=>go("History & plan")}><T>View plan</T><ArrowRight size={14} color={C.muted}/></Btn>
-        </View>
-        <View style={{flexDirection:split?"row":"column",gap:split?42:22}}>
-          <View style={{flex:split?1:undefined,gap:7}}>
-            <Head title="Battery reserve"/>
-            <T size={26} bold color={powerColors.charge}>{power.soc}% <T size={14} color={C.muted}>· {(power.soc*.12).toFixed(1)} of 12 kWh</T></T>
-            <DataRow label="Backup reserve" value="1.5 kWh"/><DataRow label="15:00 projection" value="96%"/>
-          </View>
-          <View style={{flex:split?1:undefined}}><DemoEnergyTotals now={now}/></View>
-        </View>
+        <DecisionCard status={clock(next)} reason={target} openPlan={()=>go("History & plan")}/>
+        <DemoEnergyTotals now={now}/>
       </>
     );
   }

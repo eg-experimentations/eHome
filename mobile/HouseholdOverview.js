@@ -2,6 +2,7 @@ import React,{useEffect,useState} from "react";
 import {Pressable,Text,View} from "react-native";
 import {MeasuredPowerChart} from "./MeasuredPowerChart";
 import {readHouseholdHistory} from "./householdHistory";
+import {ArrowUpRight} from "lucide-react-native";
 import {PowerScene} from "./EnergyView";
 import {requestHousehold} from "./RoomControls";
 import {palette,powerColors} from "./palette";
@@ -32,6 +33,27 @@ const heading={color:palette.limestone,fontSize:20,fontWeight:"700"};
 const body={color:palette.limestone,fontSize:15};
 const link={color:palette.terracotta,fontWeight:"600"};
 const kwh=value=>Number.isFinite(value)?value.toFixed(2)+" kWh":"Unavailable";
+
+export function DecisionCard({status,reason,charge,openPlan}){
+  const sentence=value=>value.charAt(0).toUpperCase()+value.slice(1);
+  return <View style={{padding:16,gap:12,borderRadius:12,backgroundColor:palette.surface,borderWidth:1,borderColor:palette.line}}>
+    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
+      <Text style={heading}>Controller decision</Text>
+      {status && <Text style={{fontSize:13,fontWeight:"600",color:palette.limestone,backgroundColor:palette.clayShade,
+        paddingVertical:4,paddingHorizontal:9,borderRadius:12}}>{sentence(status)}</Text>}
+    </View>
+    <Text style={{...body,lineHeight:22}}>{sentence(reason || "Advice unavailable")}</Text>
+    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",
+      gap:10,borderTopWidth:1,borderColor:palette.line,paddingTop:8}}>
+      {Number.isFinite(charge) && <View style={{gap:3}}>
+        <Text style={{fontSize:13,color:palette.muted}}>Recommended grid charge</Text>
+        <Text style={{...body,fontWeight:"700",fontVariant:["tabular-nums"]}}>{kwh(charge)}</Text>
+      </View>}
+      <Pressable accessibilityRole="button" onPress={openPlan} style={{minHeight:44,
+        flexDirection:"row",alignItems:"center",gap:5}}><Text style={link}>View plan</Text><ArrowUpRight size={15} color={palette.terracotta}/></Pressable>
+    </View>
+  </View>;
+}
 
 export function HouseholdOverview({openEnergy,openPlan,split,Totals}) {
   const {snapshot,error}=useHouseholdSnapshot();
@@ -66,6 +88,16 @@ export function HouseholdOverview({openEnergy,openPlan,split,Totals}) {
         </Pressable>
         {expanded && [["Solar","pv"],["Household","load"],["Grid","grid"],["Battery","battery"]].map(([name,key])=>
           <Text key={key} style={body}>{name} · {Number.isFinite(power[key])?power[key].toFixed(2)+" kW":"Unavailable"}</Text>)}
+        <View style={{gap:6,marginTop:10}}>
+          <Text style={heading}>Battery charge</Text>
+          <Text style={{color:palette.limestone,fontSize:26,fontWeight:"600"}}>{Number.isFinite(power.soc)
+            ? <Text style={{color:powerColors.charge}}>{power.soc}%</Text>
+            : <Text style={muted}>Unavailable</Text>}</Text>
+          <Text style={body}>Backup reserve · {Number.isFinite(snapshot.limits?.reserve_percent)?snapshot.limits.reserve_percent+"% · ":""}{kwh(snapshot.limits?.reserve_kwh)}</Text>
+          <Text style={body}>Capacity · {kwh(snapshot.limits?.capacity_kwh)}</Text>
+          <Text style={body}>Projected battery energy · {kwh(snapshot.projected)}</Text>
+          {snapshot.assessment && <Text style={muted}>{snapshot.assessment}</Text>}
+        </View>
       </View>
       <View style={{flex:split?1:undefined,gap:8}}>
         <Text style={heading}>Energy today</Text>
@@ -75,18 +107,7 @@ export function HouseholdOverview({openEnergy,openPlan,split,Totals}) {
         <Pressable accessibilityRole="button" onPress={openEnergy}><Text style={link}>View energy</Text></Pressable>
       </View>
     </View>
-    <Text style={heading}>Controller decision</Text>
-    <Text style={body}>{snapshot.controller || "Controller status unavailable"} · {reason || "Advice unavailable"}</Text>
-    {Number.isFinite(snapshot.gridCharge) && <Text style={body}>Recommended grid charge · {kwh(snapshot.gridCharge)}</Text>}
-    <Pressable accessibilityRole="button" onPress={openPlan}><Text style={link}>View plan</Text></Pressable>
-    <Text style={heading}>Battery reserve</Text>
-    <Text style={{color:palette.limestone,fontSize:18,fontWeight:"600"}}>Battery charge · {Number.isFinite(power.soc)
-      ? <Text style={{color:powerColors.charge}}>{power.soc}%</Text>
-      : <Text style={muted}>Unavailable</Text>}</Text>
-    <Text style={body}>Backup reserve · {Number.isFinite(snapshot.limits?.reserve_percent)?snapshot.limits.reserve_percent+"% · ":""}{kwh(snapshot.limits?.reserve_kwh)}</Text>
-    <Text style={body}>Capacity · {kwh(snapshot.limits?.capacity_kwh)}</Text>
-    <Text style={body}>Projected battery energy · {kwh(snapshot.projected)}</Text>
-    {snapshot.assessment && <Text style={muted}>{snapshot.assessment}</Text>}
+    <DecisionCard status={snapshot.controller || "Status unavailable"} reason={reason} charge={snapshot.gridCharge} openPlan={openPlan}/>
     <Totals totals={snapshot.dailyTotals}/>
   </View>;
 }
