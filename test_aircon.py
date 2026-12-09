@@ -80,6 +80,25 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.states["climate.main"].state, "off")
         self.assertFalse(self.decision()["aircon_owned"])
 
+    async def test_holiday_survives_restart_and_custom_resumes_selected_rooms(self):
+        self.store.async_load.return_value = {"automation_type":"Holiday",
+                                              "room_preferences":{"main":"Living","selected":["Living"]}}
+        await async_setup(self.hass,{})
+        self.assertFalse(self.calls)
+        self.assertEqual(self.decision()["demand"],{})
+        self.assertEqual(self.decision()["room_controls"]["automation_type"],"Holiday")
+        handlers = {args[1]:args[2] for args,_ in self.hass.services.async_register.call_args_list}
+        handler = handlers["set_automation_type"]
+        call = NS(context=NS(user_id=None),data={"mode":"Custom","previous":"Holiday"})
+        await handler(call)
+        with self.assertRaisesRegex(RuntimeError,"changed"):
+            await handler(call)
+        await self.tick(5)
+        self.assertEqual(set(self.decision()["demand"]),{"Living"})
+        self.assertEqual(self.decision()["room_controls"]["automation_type"],"Custom")
+        await handler(NS(context=call.context,data={"mode":"Default","previous":"Custom"}))
+        self.assertEqual(self.store.async_save.call_args.args[0]["automation_type"],"Default")
+
     async def test_room_range_persists_and_changes_next_decision(self):
         await async_setup(self.hass,{})
         handler = self.hass.services.async_register.call_args.args[2]

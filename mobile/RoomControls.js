@@ -107,10 +107,31 @@ export function requestHousehold(fields){
       if(e.source!==parent||e.origin!==location.origin||e.data?.id!==id)return;
       finish();e.data.error?reject(new Error(e.data.error)):resolve(e.data.state);
     }
-    const timer=setTimeout(()=>{finish();reject(new Error("Could not confirm the controller state."));},25000);
+    const timer=setTimeout(()=>{finish();reject(new Error("Could not confirm the controller state."));},fields.action==="power"?150000:25000);
     window.addEventListener("message",receive);
     parent.postMessage({type:"ehome-room-controls",id,...fields},location.origin);
   });
+}
+
+const automationDescriptions={
+  Default:"Use the saved rooms with their schedules.",
+  Custom:"Choose which rooms can receive automatic comfort.",
+  Holiday:"Pause automatic comfort until you return."
+};
+
+export function AutomationType({mode,onSelect,busy=false}){
+  return <View style={{gap:8,paddingBottom:14,borderBottomWidth:1,borderColor:p.line}}>
+    <Text style={title}>Automation type</Text>
+    <View accessibilityRole="radiogroup" accessibilityLabel="Automation type"
+      style={{flexDirection:"row",gap:4,padding:4,backgroundColor:p.surface,borderRadius:10}}>
+      {Object.keys(automationDescriptions).map(name=><Pressable key={name} accessibilityRole="radio"
+        accessibilityState={{checked:name===mode,disabled:busy}} disabled={busy} onPress={()=>onSelect(name)}
+        style={{flex:1,minHeight:44,alignItems:"center",justifyContent:"center",borderRadius:7,backgroundColor:name===mode?p.clayShade:p.surface}}>
+        <Text style={{fontWeight:name===mode?"700":"500",color:name===mode?p.terracotta:p.muted}}>{name}</Text>
+      </Pressable>)}
+    </View>
+    <Text style={small}>{automationDescriptions[mode]}</Text>
+  </View>;
 }
 
 function RoomPreferences({data,busy,save}){
@@ -128,9 +149,13 @@ function RoomPreferences({data,busy,save}){
   }
   if(!prefs)return <Text style={small}>Update the household controller to edit room selection.</Text>;
   return <View style={{gap:10}}>
-    <View style={row}><Text style={title}>{prefs.selected.length} rooms selected</Text>{action("Edit selection",()=>open("selection"))}</View>
+    {data.automationType && <AutomationType mode={data.automationType} busy={busy} onSelect={async mode=>{
+      if(mode!==data.automationType && !await save({action:"automationType",mode,previous:data.automationType}))return;
+      if(mode==="Custom")open("selection");else edit(null);
+    }}/>}
+    <View style={row}><Text style={title}>{prefs.selected.length} {prefs.selected.length===1?"room":"rooms"} selected</Text>{action("Edit selection",()=>open("selection"))}</View>
     <View style={row}><View><Text style={small}>Adviser main zone</Text><Text style={title}>{prefs.main??"None selected"}</Text></View>
-      {action("Change adviser zone",()=>open("main"),!prefs.selected.length)}</View>
+      {action("Change adviser zone",()=>editor==="main"?edit(null):open("main"),!prefs.selected.length)}</View>
     {editor && <View style={{gap:8,padding:12,backgroundColor:p.surface,borderRadius:8}}>
       <Text style={title}>{editor==="main"?"Choose adviser main zone":"Rooms included in advice"}</Text>
       {(editor==="main"?original.selected:data.rooms.map(r=>r.name)).map(name=><Pressable key={name}
@@ -139,9 +164,9 @@ function RoomPreferences({data,busy,save}){
           select(current=>current.includes(name)?current.filter(n=>n!==name):[...current,name])}>
         <Text style={title}>{name}</Text><Text style={small}>{editor==="main"?(original.main===name?"Current":"Choose"):(selected.includes(name)?"✓ Included":"Excluded")}</Text>
       </Pressable>)}
-      <View style={row}>{action("Cancel",()=>edit(null))}
-        {editor==="selection"&&action("Save selection",()=>commit(selected,selected.includes(original.main)?original.main:selected[0]??null))}
-      </View>
+      {editor==="selection" && <View style={row}>{action("Cancel",()=>edit(null))}
+        {action("Save selection",()=>commit(selected,selected.includes(original.main)?original.main:selected[0]??null))}
+      </View>}
     </View>}
   </View>;
 }
@@ -180,11 +205,9 @@ export function HouseholdRooms(){
       {room===r.name && <RangeEditor name={r.name} band={r.band} busy={pending} onSave={([low,high])=>command({action:"band",room:r.name,low,high})}/>}
     </View>)}
     <ManualControl state={data?.state} modes={(data?.modes??[]).filter(m=>m==="cool"||m==="heat")} pending={pending}
-      zoneStatus={data?.eZoneReference
-        ? "Last reported eZone main zone · "+data.eZoneReference+
-          (Number.isFinite(Date.parse(data.referenceCheckedAt)) ? " · "+new Date(data.referenceCheckedAt).toLocaleTimeString("en-AU",{timeZone:"Australia/Perth",hour:"2-digit",minute:"2-digit"})+" AWST" : "")
-        : "Manual override uses the zone selected on eZone. Home Assistant has no confirmed zone reading."}
-      canStart={data?.rooms.some(r=>r.open&&r.allowed)&&data?.rooms.every(r=>r.known&&(!r.open||r.allowed))}
-      onPower={mode=>command({action:"power",mode})}/>
+      zoneStatus={(data?.preferences?.main ? "Manual start uses the selected rooms and their set temperatures. Main zone · "+data.preferences.main : "Select rooms and a main zone to start.") + (data?.eZoneReference ? " · Last reported eZone main zone: "+data.eZoneReference : "")}
+      canStart={!!data?.preferences?.selected?.length}
+      onPower={mode=>command({action:"power",mode,preferences:data.preferences,
+        targets:Object.fromEntries(data.rooms.filter(r=>data.preferences?.selected.includes(r.name)).map(r=>[r.name,r.target]))})}/>
   </View>;
 }

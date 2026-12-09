@@ -42,8 +42,10 @@ async def async_setup(hass, config):
         return {"selected": selected, "main": main if main in selected else next(iter(selected), None)}
 
     def room_controls():
-        return {"preferences": room_preferences(), "system": mapping["system"], "unit": mapping.get("climate_unit", "°C"),
-                "rooms": {name: {"band": list(room["band"]), "windows": schedule_windows(room), "entity": mapping["rooms"][name]["climate"],
+        return {"automation_type": memory.get("automation_type", "Default"), "preferences": room_preferences(), "system": mapping["system"], "unit": mapping.get("climate_unit", "°C"),
+                "reference_entity": mapping.get("myzone") if mapping.get("myzone_confirmed") else None,
+                "rooms": {name: {"reference_option": mapping["rooms"][name].get("myzone_option"),
+                                 "band": list(room["band"]), "windows": schedule_windows(room), "entity": mapping["rooms"][name]["climate"],
                                  "enabled": mapping["rooms"][name].get("enabled")}
                           for name,room in c["rooms"].items()}}
 
@@ -56,6 +58,23 @@ async def async_setup(hass, config):
             user = await hass.auth.async_get_user(call.context.user_id)
             if not user or not user.permissions.check_entity(entity,POLICY_CONTROL):
                 raise HomeAssistantError("Room control permission required")
+
+    async def set_automation_type(call):
+        mode = call.data.get("mode")
+        if mode not in ("Default", "Custom", "Holiday"):
+            raise HomeAssistantError("Choose a supported automation type")
+        async with lock:
+            for name in c["rooms"]:
+                await require_control(call, name)
+            if call.data.get("previous") != memory.get("automation_type", "Default"):
+                raise HomeAssistantError("Automation type changed. Refresh and try again.")
+            changes = {"automation_type": mode, "peak_pacing": {}}
+            await store.async_save({**memory, **changes})
+            memory.update(changes)
+            sensor = hass.states.get("sensor.perth_household_advice")
+            if sensor:
+                hass.states.async_set(sensor.entity_id, sensor.state,
+                                      {**sensor.attributes, "room_controls": room_controls()})
 
     async def set_preferences(call):
         selected = call.data.get("selected")
@@ -107,6 +126,7 @@ async def async_setup(hass, config):
             raise HomeAssistantError("Enter an ordered comfort range between 5 and 40 °C")
         await save_room_setting(call, "band", "comfort_bands", [lo,hi])
 
+    hass.services.async_register("perth_adviser","set_automation_type",set_automation_type)
     hass.services.async_register("perth_adviser","set_room_preferences",set_preferences)
     hass.services.async_register("perth_adviser","set_room_schedule",set_schedule)
     hass.services.async_register("perth_adviser","set_room_band",set_band)
@@ -277,7 +297,8 @@ async def async_setup(hass, config):
                     s["sim_owned"]=False
 
             prefs = room_preferences()
-            eligible = set(prefs["selected"])
+            holiday = memory.get("automation_type") == "Holiday"
+            eligible = set() if holiday else set(prefs["selected"])
             if automatic:
                 s["runtime_ledger"]=observe_runtime(working,datetime.now(PERTH))
                 parked=working.setdefault("controller_closed_rooms",{})
@@ -321,6 +342,8 @@ async def async_setup(hass, config):
                         working["shadow"]=stop
                         working.pop("peak_pacing",None)
                     d["reason"]="daily aircon budget exhausted" if left<=0 else "daily budget below minimum cycle"
+            if holiday and not d["action"] and not s.get("sim_owned"):
+                d["reason"] = "automatic comfort paused for Holiday"
             d["telemetry"]={k:s.get(k) for k in mapping["power"] | mapping["diagnostics"]}
             d["room_controls"] = room_controls()
             forecast = s.get("forecast") or {}

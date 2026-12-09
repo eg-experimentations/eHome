@@ -7,7 +7,7 @@ class EHomePanel extends HTMLElement {
       this.style.cssText="display:block;height:100vh;height:100dvh;max-height:100%";
       this.append(this.frame);
     }
-    this.frame.src="/local/ehome/index.html?history=shared&entry=overview-totals&v=plan-label-1";
+    this.frame.src="/local/ehome/index.html?history=shared&entry=overview-totals&v=manual-zones-1";
     window.addEventListener("message",this.onMessage);
   }
   disconnectedCallback() {window.removeEventListener("message",this.onMessage);}
@@ -28,7 +28,7 @@ class EHomePanel extends HTMLElement {
       const editableTarget=["off","heat_cool"].includes(zone?.state) && (a.supported_features & 1)!==0 &&
         target!==null && Number.isFinite(a.min_temp) && Number.isFinite(a.max_temp) &&
         Number.isFinite(step) && step>0;
-      return {name,target,unit,editableTarget,min:a.min_temp,max:a.max_temp,step,entity:room.entity,windows:room.windows,band:room.band,temp,open:zone?.state==="heat_cool",mapped:!!zone,
+      return {name,referenceOption:room.reference_option,enabled:!room.enabled || states[room.enabled]?.state==="on",target,unit,editableTarget,min:a.min_temp,max:a.max_temp,step,entity:room.entity,windows:room.windows,band:room.band,temp,open:zone?.state==="heat_cool",mapped:!!zone,
         known:["off","heat_cool"].includes(zone?.state),
         allowed:room.windows?.length!==0 && (!room.enabled || states[room.enabled]?.state==="on")};
     });
@@ -36,7 +36,7 @@ class EHomePanel extends HTMLElement {
     const observed=Array.isArray(controls) ? controls[3] : null;
     const zoneReported=!["unknown","unavailable"].includes(adviser.state) &&
       typeof observed==="string" && observed.trim() && !["unknown","unavailable","inactive"].includes(observed.toLowerCase());
-    return {eZoneReference:zoneReported ? observed : null, referenceCheckedAt:adviser.attributes.time,
+    return {automationType:config.automation_type,referenceEntity:config.reference_entity,eZoneReference:zoneReported ? observed : null, referenceCheckedAt:adviser.attributes.time,
       preferences:config.preferences,system:config.system,state:system?.state??"unavailable",modes:system?.attributes.hvac_modes??[],rooms};
   }
   dailyTotals() {
@@ -77,6 +77,9 @@ class EHomePanel extends HTMLElement {
     } else if (data.action==="band") {
       await this.hass.callService("perth_adviser","set_room_band",{room:data.room,low:data.low,high:data.high});
       confirmed=s=>s.rooms.some(r=>r.name===data.room && r.band[0]===data.low && r.band[1]===data.high);
+    } else if (data.action==="automationType") {
+      await this.hass.callService("perth_adviser","set_automation_type",{mode:data.mode,previous:data.previous});
+      confirmed=s=>s.automationType===data.mode;
     } else if (data.action==="preferences") {
       const {selected,main,previous}=data;
       await this.hass.callService("perth_adviser","set_room_preferences",{selected,main,previous});
@@ -89,9 +92,7 @@ class EHomePanel extends HTMLElement {
       const mode=data.mode;
       if (!["off","heat","cool"].includes(mode) || !["off","heat","cool"].includes(before.state))
         throw new Error("Aircon state unavailable.");
-      if (mode!=="off" && (before.state!=="off" || !before.modes.includes(mode) ||
-          !before.rooms.some(r=>r.open && r.allowed) || before.rooms.some(r=>!r.known || (r.open && !r.allowed))))
-        throw new Error("Check the active zones and supported mode on Advantage Air before starting.");
+      if (mode!=="off") return this.manualStart(data);
       await this.hass.callService("climate","set_hvac_mode",{entity_id:before.system,hvac_mode:mode});
       confirmed=s=>s.state===mode;
     } else throw new Error("Unknown room action.");
@@ -101,6 +102,64 @@ class EHomePanel extends HTMLElement {
       await new Promise(resolve=>setTimeout(resolve,250));
     }
     throw new Error("Command sent. Home Assistant has not confirmed the change.");
+  }
+  async manualStart({mode,preferences,targets}) {
+    if (this.starting) throw new Error("A manual start is already in progress.");
+    this.starting=true;
+    const deadline=Date.now()+120000;
+    const {selected=[],main}=preferences??{};
+    const initial=this.roomState();
+    const reference=initial.referenceEntity;
+    const option=initial.rooms.find(r=>r.name===main)?.referenceOption;
+    const check=(mustBeOff=true)=>{
+      const s=this.roomState();
+      if ((mustBeOff && s.state!=="off") || !s.modes.includes(mode))
+        throw new Error("Aircon mode changed or is unavailable. Refresh the room settings.");
+      if (!selected.includes(main) || selected.length!==s.preferences?.selected.length ||
+          !selected.every(n=>s.preferences.selected.includes(n)) || main!==s.preferences.main)
+        throw new Error("Room selection changed. Review the selected rooms and try again.");
+      if (new Set([s.system,...s.rooms.map(r=>r.entity)]).size!==s.rooms.length+1 || s.rooms.some(r=>!r.known) || selected.some(n=>!s.rooms.some(r=>r.name===n && r.enabled &&
+          Number.isFinite(targets?.[n]) && Number.isFinite(r.target))))
+        throw new Error("Check availability, enablement and set temperatures for the selected rooms.");
+      const selector=this.hass.states[reference];
+      if (!reference?.startsWith("select.") || !option || !selector?.attributes.options?.includes(option) ||
+          !selector.state || ["unknown","unavailable"].includes(selector.state))
+        throw new Error("Confirm the eZone reference selector and main room option in the controller mapping before starting.");
+      if (Date.now()>deadline) throw new Error("Manual start timed out. Check the physical zone settings.");
+      return s;
+    };
+    const configured=s=>s.rooms.every(r=>selected.includes(r.name)?r.open && r.target===targets[r.name]:!r.open) &&
+      this.hass.states[reference]?.state===option;
+    const apply=async(domain,service,fields,matches)=>{
+      if(matches(check())) return;
+      await this.hass.callService(domain,service,fields);
+      const until=Date.now()+10000;
+      while(!matches(check())){
+        if(Date.now()>=until) throw new Error("eZone did not confirm "+service+". Check the zone settings before retrying.");
+        await new Promise(resolve=>setTimeout(resolve,250));
+      }
+    };
+    try {
+      const s=check();
+      if (s.rooms.some(r=>selected.includes(r.name)&&r.target!==targets[r.name]))
+        throw new Error("A room temperature changed. Review the current targets and try again.");
+      for (const r of s.rooms.filter(r=>selected.includes(r.name)))
+        await apply("climate","turn_on",{entity_id:r.entity},v=>v.rooms.find(z=>z.name===r.name).open);
+      await apply("select","select_option",{entity_id:reference,option},()=>this.hass.states[reference].state===option);
+      for (const r of s.rooms.filter(r=>!selected.includes(r.name)))
+        await apply("climate","turn_off",{entity_id:r.entity},v=>!v.rooms.find(z=>z.name===r.name).open);
+      for (const r of s.rooms.filter(r=>selected.includes(r.name)))
+        await apply("climate","set_temperature",{entity_id:r.entity,temperature:targets[r.name]},v=>v.rooms.find(z=>z.name===r.name).target===targets[r.name]);
+      if (!configured(check())) throw new Error("Zone settings changed before start. Review the rooms and retry.");
+      await this.hass.callService("climate","set_hvac_mode",{entity_id:s.system,hvac_mode:mode});
+      const until=Date.now()+10000;
+      while(true){
+        const current=check(false);
+        if(current.state===mode && configured(current)) return current;
+        if(Date.now()>=until) throw new Error("Start requested. Check the actual mode and zones in eZone.");
+        await new Promise(resolve=>setTimeout(resolve,250));
+      }
+    } finally {this.starting=false;}
   }
   onMessage = async event => {
     const data=event.data;

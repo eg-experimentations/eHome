@@ -51,7 +51,7 @@ import {
 import { ControllerStatus } from "./ControllerStatus";
 import {roomSchedules,scheduled,formatWindows} from "./roomSchedules";
 import {HouseholdOverview} from "./HouseholdOverview";
-import {TargetEditor, ScheduleEditor, HouseholdRooms, livePanel, ManualControl, RangeEditor} from "./RoomControls";
+import {AutomationType, TargetEditor, ScheduleEditor, HouseholdRooms, livePanel, ManualControl, RangeEditor} from "./RoomControls";
 import {RoiReport} from "./RoiReport";
 import { Activity } from "./Activity";
 import { sharedEnabled, SharedHistory } from "./SharedHistory";
@@ -659,6 +659,10 @@ export default function App() {
             {tab === "Rooms" && livePanel && <HouseholdRooms/>}
             {tab === "Rooms" && !livePanel && (
               <View style={card}>
+                <AutomationType mode={mode} onSelect={name=>{
+                  if(name==="Custom"){D([...selected]);S("select");}
+                  else {M(name);if(name==="Holiday")setManualMode("off");}
+                }}/>
                 <View style={{...between,flexWrap:"wrap",gap:8}}>
                   <T bold size={18}>{"Rooms · " + allow.length + " eligible"}</T>
                   <Btn label="Edit selection" style={{backgroundColor:palette.clayShade,minHeight:44,paddingHorizontal:14}} onPress={()=>{D([...selected]);S("select");}}>
