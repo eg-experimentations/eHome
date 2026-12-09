@@ -1,8 +1,11 @@
+import {chartAxes,ChartAxes} from "./ChartAxes";
 import React, {useEffect,useState} from "react";
 import {Platform,Pressable,Text,View} from "react-native";
-import Svg,{Path} from "react-native-svg";
+import Svg,{Circle,Line,Path} from "react-native-svg";
 import {RoiReport} from "./RoiReport";
+import {SolarChart} from "./SolarChart";
 import {Activity} from "./Activity";
+import {useHouseholdSnapshot} from "./HouseholdOverview";
 import {palette,powerColors} from "./palette";
 
 const DAY=86400000, OFFSET=8*3600000;
@@ -34,10 +37,12 @@ async function read(day, signal, totals) {
   return response.json();
 }
 
-export function SharedHistory({page}) {
+export function SharedHistory({page,liveEnergy=false,Totals}) {
   const [offset,shift]=useState(page==="ROI"?-1:0), [field,choose]=useState("Solar"), [result,setResult]=useState(null);
   const [index,pick]=useState(null), [width,resize]=useState(300);
   const day=perthDay(offset);
+  const todayLive=liveEnergy && offset===0;
+  const {snapshot,error:liveError}=useHouseholdSnapshot(todayLive);
   useEffect(()=>{
     let timer;
     const abort=new AbortController();
@@ -58,8 +63,8 @@ export function SharedHistory({page}) {
     return ()=>{abort.abort();clearTimeout(timer);};
   },[day,offset,page]);
   const report=result?.day===day?result.report:null;
-  const button=(label,action,disabled=false,color=palette.limestone)=><Pressable key={label}
-    accessibilityRole="button" disabled={disabled} onPress={action} style={{paddingVertical:9,paddingHorizontal:5}}>
+  const button=(label,action,disabled=false,color=palette.limestone,selected)=><Pressable key={label}
+    accessibilityRole="button" accessibilityState={{disabled,selected}} disabled={disabled} onPress={action} style={{paddingVertical:9,paddingHorizontal:5,borderBottomWidth:selected?2:0,borderColor:color}}>
     <Text style={{color,opacity:disabled ? 0.45 : 1}}>{label}</Text></Pressable>;
   const rows=report?.samples||[];
   const start=Date.parse(day+"T00:00:00+08:00")/1000;
@@ -76,26 +81,30 @@ export function SharedHistory({page}) {
   });
   const [key,color]=fields[field];
   const values=rows.map(r=>r.power[key]).filter(Number.isFinite);
-  const lo=Math.min(0,...values),hi=Math.max(1,...values);
+  const axes=chartAxes(rows.map(minute),values,width,136,key==="soc"?"%":"kW");
+  const {x,y}=axes;
   let last=null;
   const path=rows.map(r=>{
     if(!Number.isFinite(r.power[key])) {last=null;return "";}
     const command=last!==null && r.at-last<=360?"L":"M";last=r.at;
-    return command+(minute(r)/1440*width)+" "+(102-(r.power[key]-lo)/(hi-lo)*96);
+    return command+x(minute(r))+" "+y(r.power[key]);
   }).join(" ");
   const current=rows[Math.min(index??rows.length-1,rows.length-1)];
+  const cursor=index!=null && current ? x(minute(current)) : null;
   const scrub=e=>{
-    const m=1440*(e.nativeEvent.locationX??e.nativeEvent.offsetX)/width;
+    const m=axes.minuteAt(e.nativeEvent.locationX??e.nativeEvent.offsetX);
     if(rows.length) pick(rows.reduce((best,r,i)=>Math.abs(minute(r)-m)<Math.abs(minute(rows[best])-m)?i:best,0));
   };
   return <View style={{gap:14}}>
     <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
       {button("Previous day",()=>shift(offset-1))}<Text style={text}>{day} · Perth</Text>
       {button("Next day",()=>shift(offset+1),offset>=0)}</View>
-    {report?.checkedAt && <Text accessibilityLiveRegion="polite" style={muted}>
-      {report.stale ? "Cached history · last checked " : "Archive checked "}{new Date(report.checkedAt*1000).toLocaleString("en-AU",{timeZone:"Australia/Perth"})} AWST
-    </Text>}
-    {rows.length>0 && <Text style={muted}>Latest reading · {time(rows[rows.length-1])} AWST</Text>}
+    {page==="Energy" && <View style={{flexDirection:"row",gap:6,flexWrap:"wrap"}}>{Object.entries(fields).map(([name,[,tint]])=>button(name,()=>{choose(name);pick(null);},false,tint,field===name))}</View>}
+    {todayLive && <Text style={text}>{snapshot
+      ? "Latest "+field.toLowerCase()+" · "+(Number.isFinite(snapshot.power?.[key]) ? snapshot.power[key]+" "+(key==="soc"?"%":"kW") : "Unavailable")+
+        (Number.isFinite(Date.parse(snapshot.updated)) ? " · "+new Date(snapshot.updated).toLocaleString("en-AU",{timeZone:"Australia/Perth"})+" AWST" : "")
+      : liveError || "Reading household telemetry…"}</Text>}
+    {todayLive && field==="Solar" && <SolarChart rows={rows} snapshot={snapshot} start={start}/>}
     {!report?<Text style={muted}>{result?.day===day && result.error?"Shared history unavailable. Check the household connection.":"Loading shared history…"}</Text>
     :page==="ROI"?<RoiReport costDays={report.costDays} day={day} actual={report.cost.netCost} covered={report.cost.coveredMinutes} finished={offset<0}/>
     :!rows.length?<Text style={muted}>No household readings recorded for this date.</Text>
@@ -104,10 +113,21 @@ export function SharedHistory({page}) {
       <Text style={muted}>Imports A${report.cost.importCost.toFixed(2)} · Export credit A${report.cost.exportCredit.toFixed(2)}</Text>
       <Text style={muted}>Estimated from {Math.round(report.cost.coveredMinutes)} observed minutes. Excludes supply charges and gaps.</Text></>
     :page==="History & plan"?<Activity names={names} intervals={intervals}/>
-    :<><View style={{flexDirection:"row",gap:6,flexWrap:"wrap"}}>{Object.entries(fields).map(([name,[,tint]])=>button(name,()=>choose(name),false,tint))}</View>
+    :todayLive && field==="Solar"?null:<>
       <Text style={text}>{field} · {current && time(current)} · {current?.power[key]??"Unavailable"} {key==="soc"?"%":"kW"}</Text>
-      <View onLayout={e=>resize(e.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true} onResponderGrant={scrub} onResponderMove={scrub} style={{touchAction:"none"}}>
-        <View pointerEvents="none"><Svg width="100%" height={110}><Path d={path} fill="none" stroke={color} strokeWidth={2}/></Svg></View>
-      </View><Text style={muted}>00:00 — 24:00 AWST · Drag to inspect</Text></>}
+      <View onLayout={e=>resize(e.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true} onResponderTerminationRequest={()=>false} onResponderGrant={scrub} onResponderMove={scrub} style={{touchAction:"none"}}>
+        <View pointerEvents="none"><Svg width="100%" height={160}><ChartAxes axes={axes}/><Path d={path} fill="none" stroke={color} strokeWidth={2}/>
+          {cursor!=null && <React.Fragment>
+            <Line x1={cursor} x2={cursor} y1={6} y2={axes.bottom} stroke={palette.limestone} strokeWidth={1.5}/>
+            <Circle cx={cursor} cy={6} r={3} fill={palette.limestone}/>
+            {Number.isFinite(current.power[key]) && <Circle cx={cursor} cy={y(current.power[key])} r={4} fill={color} stroke={palette.charcoal} strokeWidth={1.5}/>}
+          </React.Fragment>}
+        </Svg></View>
+      </View><Text style={muted}>Perth time (AWST) · Drag to inspect</Text></>}
+    {report?.checkedAt && <Text accessibilityLiveRegion="polite" style={muted}>
+      {report.stale ? "Cached history · last checked " : "Archive checked "}{new Date(report.checkedAt*1000).toLocaleString("en-AU",{timeZone:"Australia/Perth"})} AWST
+    </Text>}
+    {rows.length>0 && <Text style={muted}>Latest reading · {time(rows[rows.length-1])} AWST</Text>}
+    {todayLive && snapshot && Totals && <Totals totals={snapshot.dailyTotals}/>}
   </View>;
 }

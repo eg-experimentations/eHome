@@ -18,7 +18,7 @@
 
 /* Begin PBXFileReference section */
 		00B1B3F8BED5CBDBA554537A /* Pods-eHome.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-eHome.release.xcconfig"; path = "Target Support Files/Pods-eHome/Pods-eHome.release.xcconfig"; sourceTree = "<group>"; };
-		0CE1EF0E2852C9BA782F1A06 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; name = PrivacyInfo.xcprivacy; path = eHome/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		0CE1EF0E2852C9BA782F1A06 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; name = PrivacyInfo.xcprivacy; path = eHome/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		13B07F961A680F5B00A75B9A /* eHome.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = eHome.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = eHome/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = eHome/Info.plist; sourceTree = "<group>"; };
@@ -128,7 +128,6 @@
 				543359E11142AD9B6D40B4CB /* Pods-eHome.debug.xcconfig */,
 				00B1B3F8BED5CBDBA554537A /* Pods-eHome.release.xcconfig */,
 			);
-			name = Pods;
 			path = Pods;
 			sourceTree = "<group>";
 		};
@@ -340,7 +339,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = eHome/eHome.entitlements;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = FDAQJKDAVM;
 				ENABLE_BITCODE = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
@@ -359,7 +359,7 @@
 					"-lc++",
 				);
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_DEBUG";
-				PRODUCT_BUNDLE_IDENTIFIER = com.egexperimentations.currenthousehold;
+				PRODUCT_BUNDLE_IDENTIFIER = com.evren.ehome;
 				PRODUCT_NAME = eHome;
 				SWIFT_OBJC_BRIDGING_HEADER = "eHome/eHome-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -376,7 +376,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = eHome/eHome.entitlements;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = FDAQJKDAVM;
 				INFOPLIST_FILE = eHome/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -390,7 +391,7 @@
 					"-lc++",
 				);
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_RELEASE";
-				PRODUCT_BUNDLE_IDENTIFIER = com.egexperimentations.currenthousehold;
+				PRODUCT_BUNDLE_IDENTIFIER = com.evren.ehome;
 				PRODUCT_NAME = eHome;
 				SWIFT_OBJC_BRIDGING_HEADER = "eHome/eHome-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;

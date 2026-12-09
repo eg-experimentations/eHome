@@ -7,7 +7,7 @@
     "orientation": "default",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.egexperimentations.currenthousehold"
+      "bundleIdentifier": "com.evren.ehome"
     },
     "web": { "favicon": "./assets/ehome-logo.png", "bundler": "metro", "output": "single" }
   }

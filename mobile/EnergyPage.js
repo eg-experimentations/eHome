@@ -1,6 +1,7 @@
+import {chartAxes,ChartAxes} from "./ChartAxes";
 import React, { useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
-import Svg, { Circle, Line, Path, Text as AxisText } from "react-native-svg";
+import Svg, { Circle, Line, Path } from "react-native-svg";
 import { clock, dailyReport, sample } from "./demo";
 import { palette, powerColors } from "./palette";
 
@@ -33,15 +34,12 @@ export function EnergyPage({ now, DayPick }) {
   for (let m = 0; m < end; m += 5) points.push(m);
   points.push(end);
   const values = points.map(value);
-  const low = Math.min(0, Math.floor(Math.min(...values)));
-  const high = percent ? 100 : Math.max(1, Math.ceil(Math.max(...values)));
-  const left = 34, right = Math.max(left + 1, width - 16), bottom = 154;
-  const x = m => left + m / end * (right - left);
-  const y = v => bottom - (v - low) / (high - low) * 138;
+  const axes=chartAxes(points,values,width,178,unit);
+  const {x,y,bottom,left}=axes;
   const line = points.map((m,i) => (i ? "L" : "M") + x(m) + " " + y(values[i])).join(" ");
 
   function pick(px) {
-    const raw = Math.max(0, Math.min(end, (px - left) * end / (right - left)));
+    const raw = axes.minuteAt(px);
     inspect(points.reduce((nearest,m) => Math.abs(m-raw) < Math.abs(nearest-raw) ? m : nearest, 0));
   }
   const webPick = e => pick(e.clientX - e.currentTarget.getBoundingClientRect().left);
@@ -89,16 +87,12 @@ export function EnergyPage({ now, DayPick }) {
     <View accessible focusable accessibilityRole="adjustable" accessibilityLabel="Inspect energy trend"
       accessibilityValue={{min:0,max:end,now:cursor,text:clock(cursor)}}
       onLayout={e=>size(e.nativeEvent.layout.width)} {...gestures} style={{touchAction:"none"}}>
-      <View pointerEvents="none"><Svg width="100%" height={183}>
-        {Array.from(new Set([low,0,(high+low)/2,high])).map(t=><React.Fragment key={t}>
-          <Line x1={left} x2={right} y1={y(t)} y2={y(t)} stroke={palette.line}/>
-          <AxisText x={left-5} y={y(t)+3} fill={palette.muted} textAnchor="end" fontSize={10}>{t}</AxisText>
-        </React.Fragment>)}
-        <Path d={line+" L"+right+" "+y(0)+" L"+left+" "+y(0)+" Z"} fill={color} opacity={0.12}/>
+      <View pointerEvents="none"><Svg width="100%" height={207}>
+        <ChartAxes axes={axes}/>
+        <Path d={line+" L"+x(end)+" "+bottom+" L"+left+" "+bottom+" Z"} fill={color} opacity={0.12}/>
         <Path d={line} stroke={color} strokeWidth={2} fill="none"/>
         <Line x1={x(cursor)} x2={x(cursor)} y1={12} y2={bottom} stroke={palette.muted} strokeDasharray="3 4"/>
         <Circle cx={x(cursor)} cy={y(v)} r={4} fill={color}/>
-        {[0,Math.floor(end/120)*60,end].map((m,i)=><AxisText key={i} x={x(m)} y={176} textAnchor={["start","middle","end"][i]} fontSize={11} fill={palette.muted}>{clock(m)}</AxisText>)}
       </Svg></View>
     </View>
     <Text style={muted}>Drag across the trend to inspect a reading.</Text>

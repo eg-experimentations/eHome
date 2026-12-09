@@ -14,8 +14,8 @@
     "flat": 0.32
   },
   "feed": 0.04,
-  "capacity": 12,
-  "reserve": 1.5,
+  "capacity": 27.936,
+  "reserve_percent": 20,
   "charge_kw": 3,
   "discharge_kw": 4,
   "eta_c": 0.92,

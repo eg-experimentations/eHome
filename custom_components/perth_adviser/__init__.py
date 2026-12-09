@@ -5,10 +5,11 @@ import logging
 from copy import deepcopy
 from datetime import datetime, timedelta
 from pathlib import Path
+from .battery_limits import battery_limits
 from .adapter import snapshot
 from .aircon import Aircon, controls
 from .runtime import ACTIVE, account
-from .engine import PERTH, evaluate, stamp
+from .engine import PERTH, evaluate, number, schedule_windows, stamp, valid_windows
 
 _LOG = logging.getLogger(__name__)
 
@@ -29,19 +30,24 @@ async def async_setup(hass, config):
     for name, band in memory.get("comfort_bands", {}).items():
         if name in c["rooms"]:
             c["rooms"][name]["band"] = band
+    for name, windows in memory.get("room_schedules", {}).items():
+        if name in c["rooms"] and valid_windows(windows):
+            c["rooms"][name]["windows"] = windows
     lock=asyncio.Lock()
 
+    def room_preferences():
+        prefs = memory.get("room_preferences", {})
+        selected = [name for name in c["rooms"] if name in prefs.get("selected", c["rooms"])]
+        main = prefs.get("main", c.get("main_zone", "Living"))
+        return {"selected": selected, "main": main if main in selected else next(iter(selected), None)}
+
     def room_controls():
-        return {"system": mapping["system"], "unit": mapping.get("climate_unit", "°C"),
-                "rooms": {name: {"band": list(room["band"]), "entity": mapping["rooms"][name]["climate"],
+        return {"preferences": room_preferences(), "system": mapping["system"], "unit": mapping.get("climate_unit", "°C"),
+                "rooms": {name: {"band": list(room["band"]), "windows": schedule_windows(room), "entity": mapping["rooms"][name]["climate"],
                                  "enabled": mapping["rooms"][name].get("enabled")}
                           for name,room in c["rooms"].items()}}
 
-    async def set_band(call):
-        name = call.data.get("room")
-        lo, hi = (call.data.get(key) for key in ("low","high"))
-        if name not in c["rooms"] or not all(type(v) in (int,float) for v in (lo,hi)) or not 5 <= lo < hi <= 40:
-            raise HomeAssistantError("Enter an ordered comfort range between 5 and 40 °C")
+    async def require_control(call, name):
         entity = mapping["rooms"][name]["climate"]
         if not entity:
             raise HomeAssistantError("Room climate entity is unmapped")
@@ -50,16 +56,59 @@ async def async_setup(hass, config):
             user = await hass.auth.async_get_user(call.context.user_id)
             if not user or not user.permissions.check_entity(entity,POLICY_CONTROL):
                 raise HomeAssistantError("Room control permission required")
+
+    async def set_preferences(call):
+        selected = call.data.get("selected")
+        main = call.data.get("main")
+        if (not isinstance(selected, list) or any(not isinstance(n, str) or n not in c["rooms"] for n in selected)
+                or len(selected) != len(set(selected)) or (main not in selected if selected else main is not None)):
+            raise HomeAssistantError("Choose a main zone from the selected rooms")
         async with lock:
-            saved = {**memory.get("comfort_bands",{}), name:[lo,hi]}
-            await store.async_save({**memory, "comfort_bands":saved})
-            memory["comfort_bands"] = saved
-            c["rooms"][name]["band"] = [lo,hi]
+            previous = room_preferences()
+            if previous != call.data.get("previous"):
+                raise HomeAssistantError("Room selection changed. Reopen the editor and try again.")
+            changed = set(selected) ^ set(previous["selected"])
+            if previous["main"] != main:
+                changed.update(n for n in (main, previous["main"]) if n is not None)
+            for name in changed:
+                await require_control(call, name)
+            prefs = {"selected": [n for n in c["rooms"] if n in selected], "main": main}
+            await store.async_save({**memory, "room_preferences": prefs})
+            memory["room_preferences"] = prefs
+            sensor = hass.states.get("sensor.perth_household_advice")
+            if sensor:
+                hass.states.async_set("sensor.perth_household_advice", sensor.state,
+                                      {**sensor.attributes, "room_controls": room_controls()})
+
+    async def save_room_setting(call, field, store_key, value):
+        name = call.data.get("room")
+        if name not in c["rooms"]:
+            raise HomeAssistantError("Unknown room")
+        await require_control(call, name)
+        async with lock:
+            saved = {**memory.get(store_key,{}), name:value}
+            await store.async_save({**memory, store_key:saved})
+            memory[store_key] = saved
+            c["rooms"][name][field] = value
             sensor = hass.states.get("sensor.perth_household_advice")
             if sensor:
                 hass.states.async_set("sensor.perth_household_advice",sensor.state,
                                       {**sensor.attributes,"room_controls":room_controls()})
 
+    async def set_schedule(call):
+        windows = call.data.get("windows")
+        if not valid_windows(windows):
+            raise HomeAssistantError("Enter daily start and end times in minutes")
+        await save_room_setting(call, "windows", "room_schedules", windows)
+
+    async def set_band(call):
+        lo, hi = (call.data.get(key) for key in ("low","high"))
+        if not all(type(v) in (int,float) for v in (lo,hi)) or not 5 <= lo < hi <= 40:
+            raise HomeAssistantError("Enter an ordered comfort range between 5 and 40 °C")
+        await save_room_setting(call, "band", "comfort_bands", [lo,hi])
+
+    hass.services.async_register("perth_adviser","set_room_preferences",set_preferences)
+    hass.services.async_register("perth_adviser","set_room_schedule",set_schedule)
     hass.services.async_register("perth_adviser","set_room_band",set_band)
     automatic=c.get("automatic_aircon") is True
     aircon=Aircon(hass,mapping)
@@ -162,6 +211,15 @@ async def async_setup(hass, config):
                     if source:
                         attr=mapping["weather_issued_attribute"]
                         issued=source.attributes.get(attr) if attr else source.last_updated
+                        # Some hourly feeds start at the next whole hour. Use the live
+                        # outdoor reading for the remainder of this hour only.
+                        hour = now.replace(minute=0, second=0, microsecond=0)
+                        if weather and stamp(weather[0]["datetime"]) == hour + timedelta(hours=1):
+                            temp = number(source.attributes.get("temperature"))
+                            updated = source.last_updated
+                            if (temp is not None and source.state not in ("unknown", "unavailable")
+                                    and timedelta(0) <= now - updated <= timedelta(hours=1)):
+                                weather = [{"datetime": hour.isoformat(), "temperature": temp}, *weather]
                 except (HomeAssistantError,TimeoutError,KeyError,TypeError):
                     _LOG.warning("Hourly weather unavailable")
             s=snapshot(now,hass.states.get,mapping,c,weather,issued)
@@ -174,15 +232,32 @@ async def async_setup(hass, config):
                     attr=mapping.get("solar_issued_attribute")
                     solar_time=stamp(source.attributes[attr] if attr else source.last_updated)
                     if solar_time<=now and stamp(issued)<=now:
-                        power={stamp(k).isoformat():float(v)/1000 for k,v in response["watts"].items()}
+                        # The request uses full hourly buckets: Wh / 1000 gives mean kW.
+                        values=response.get("wh_period", response.get("watts", {}))
+                        power={stamp(k):float(v)/1000 for k,v in values.items()}
+                        covered_days={at.date() for at in power}
+                        daylight={}
                         hours={}
                         for row in weather:
-                            k=stamp(row["datetime"]).isoformat()
-                            if k in power:
-                                out=float(row["temperature"])
-                                if mapping.get("weather_unit")=="°F":
-                                    out=(out-32)*5/9
-                                hours[k]=dict(out=out,pv=power[k])
+                            at=stamp(row["datetime"])
+                            if at in power:
+                                pv=power[at]
+                            elif at.date() in covered_days:
+                                from homeassistant.helpers.sun import get_astral_event_date
+                                if at.date() not in daylight:
+                                    daylight[at.date()]=tuple(get_astral_event_date(hass,event,at.date())
+                                                              for event in ("sunrise","sunset"))
+                                sunrise,sunset=daylight[at.date()]
+                                if not (sunrise and sunset and
+                                        (at+timedelta(hours=1)<=sunrise or at>=sunset)):
+                                    continue
+                                pv=0.
+                            else:
+                                continue
+                            out=float(row["temperature"])
+                            if mapping.get("weather_unit")=="°F":
+                                out=(out-32)*5/9
+                            hours[at.isoformat()]=dict(out=out,pv=pv)
                         s["forecast"]=dict(issued=min(stamp(issued),solar_time).isoformat(),hours=hours,
                                            issues={"pv":solar_time.isoformat(),"out":stamp(issued).isoformat()})
                 except (HomeAssistantError,TimeoutError,KeyError,TypeError,ValueError,AttributeError):
@@ -201,16 +276,30 @@ async def async_setup(hass, config):
                     working.pop("aircon_owned",None)
                     s["sim_owned"]=False
 
-            decision_config=c
+            prefs = room_preferences()
+            eligible = set(prefs["selected"])
             if automatic:
                 s["runtime_ledger"]=observe_runtime(working,datetime.now(PERTH))
                 parked=working.setdefault("controller_closed_rooms",{})
-                eligible=aircon.eligible_rooms(parked)
-                decision_config=dict(c,rooms={n:r for n,r in c["rooms"].items() if n in eligible})
+                eligible.intersection_update(aircon.eligible_rooms(parked))
                 if working.get("eligible_rooms")!=sorted(eligible):
                     working.pop("peak_pacing",None)
                 working["eligible_rooms"]=sorted(eligible)
-            d=await hass.async_add_executor_job(evaluate,s,decision_config,working)
+            decision_config = dict(c, main_zone=prefs["main"], rooms={n:r for n,r in c["rooms"].items() if n in eligible})
+            entity = mapping.get("reserve_percent_entity")
+            limits = battery_limits(c, entity, hass.states.get(entity) if entity else None)
+            reserve = limits["reserve_kwh"]
+            # With an unreadable mapped floor, model no discharge and withhold battery advice.
+            decision_config["reserve"] = c["capacity"] if reserve is None else reserve
+            planning_snapshot = dict(s, soc=None) if reserve is None else s
+            if working.get("battery_limits") != limits:
+                working.pop("peak_pacing", None)
+                working.get("feedback", {}).pop("peak", None)
+                working["battery_limits"] = limits
+            d=await hass.async_add_executor_job(evaluate,planning_snapshot,decision_config,working)
+            d["battery_limits"] = limits
+            if reserve is None:
+                d["battery_reason"] = "battery reserve percentage unavailable"
             if automatic:
                 d["eligible_rooms"]=sorted(eligible)
                 budget_time=datetime.now(PERTH)
@@ -234,6 +323,13 @@ async def async_setup(hass, config):
                     d["reason"]="daily aircon budget exhausted" if left<=0 else "daily budget below minimum cycle"
             d["telemetry"]={k:s.get(k) for k in mapping["power"] | mapping["diagnostics"]}
             d["room_controls"] = room_controls()
+            forecast = s.get("forecast") or {}
+            d["solar_forecast"] = {
+                "issued": (forecast.get("issues") or {}).get("pv") or forecast.get("issued"),
+                "max_age_minutes": c["forecast_minutes"],
+                "hours": {at: row["pv"] for at, row in forecast.get("hours", {}).items()
+                          if number(row.get("pv")) is not None and row["pv"] >= 0},
+            }
             d["telemetry_times"]=s["telemetry_times"]
             d["observed_controls"]=s["controls"]
             d["override_until_epoch"]=working.get("override_until")

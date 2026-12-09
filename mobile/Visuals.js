@@ -1,3 +1,4 @@
+import {chartAxes,ChartAxes} from "./ChartAxes";
 import React from "react";
 import { palette, powerColors } from "./palette";
 import {
@@ -11,13 +12,12 @@ import Svg, {
   Rect,
   Circle,
   Line,
-  Text as ST,
   Defs,
   LinearGradient,
   Stop,
   G,
 } from "react-native-svg";
-import { sample, tempAt, clock, rooms } from "./demo";
+import { sample, tempAt, rooms } from "./demo";
 
 const pine = "#f0f6ff",
   mint = "#bca4ff";
@@ -98,15 +98,8 @@ export function Chart({
 }) {
   const [width, W] = React.useState(600);
   const w = Math.max(250, width),
-    h = 154,
-    x0 = 32,
-    x1 = w - 10,
-    y1 = h - 21,
-    y0 = 10;
-  const x = (m) => x0 + ((x1 - x0) * m) / 1440;
-  const min = kind === "temperature" ? Math.min(17,band[0]) : 0,
-    max = kind === "temperature" ? Math.max(28,band[1]) : kind === "soc" ? 100 : 8;
-  const y = (v) => y1 - ((v - min) / (max - min)) * (y1 - y0);
+    h = 173,
+    y1 = h - 21;
   const keys = (
     kind === "power"
       ? ["pv", "load"]
@@ -117,12 +110,15 @@ export function Chart({
   const val = (m, k) =>
     k === "temperature" ? tempAt(m, day, room) : sample(m, day)[k];
   const end = day ? 1440 : now;
-  const ticks =
-    kind === "temperature"
-      ? [18, 21, 24, 27]
-      : kind === "soc"
-        ? [0, 25, 50, 75, 100]
-        : [0, 2, 4, 6, 8];
+  const until=planned ? 1440 : end;
+  const values=kind==="temperature" ? [...band] : [];
+  for(const key of keys) {
+    for(let m=0;m<end;m+=15) values.push(val(m,key));
+    for(let m=end;m<until;m+=15) values.push(val(m,key));
+    values.push(val(end,key),val(until,key));
+  }
+  const axes=chartAxes([0,until],values,w,y1,kind==="temperature"?"°C":kind==="soc"?"%":"kW");
+  const {x,y,left:x0,right:x1,top:y0}=axes;
   const draw = (a, b, k) => {
     let arr = [];
     for (let m = a; m < b; m += 15) arr.push(m);
@@ -140,7 +136,7 @@ export function Chart({
       setCursor(
         Math.max(
           0,
-          Math.min(1439, Math.round((((px - x0) / (x1 - x0)) * 1440) / 5) * 5),
+          Math.min(1439, Math.round(axes.minuteAt(px) / 5) * 5),
         ),
       );
   }
@@ -158,9 +154,9 @@ export function Chart({
               <Stop offset="1" stopColor={seriesColors[keys[0]] || mint} stopOpacity="0" />
             </LinearGradient></Defs>
             <Rect
-              x={x(900)}
+              x={x(Math.min(900,until))}
               y={y0}
-              width={x(1260) - x(900)}
+              width={x(Math.min(1260,until)) - x(Math.min(900,until))}
               height={y1 - y0}
               fill="#2b241f"
             />
@@ -174,27 +170,7 @@ export function Chart({
                 opacity=".65"
               />
             )}
-            {ticks.map((v) => (
-              <G key={v}>
-                <Line
-                  x1={x0}
-                  y1={y(v)}
-                  x2={x1}
-                  y2={y(v)}
-                  stroke={palette.line}
-                  strokeDasharray="3 4"
-                />
-                <ST fontFamily="sans-serif"
-                  x={x0 - 7}
-                  y={y(v) + 3}
-                  textAnchor="end"
-                  fontSize="10"
-                  fill={palette.muted}
-                >
-                  {v}
-                </ST>
-              </G>
-            ))}
+            <ChartAxes axes={axes}/>
             {keys.length > 0 && <Path d={draw(0,end,keys[0])+" L"+x(end)+" "+y1+" L"+x0+" "+y1+" Z"} fill={"url(#area-"+kind+")"}/>}
             {keys.map((k) => (
               <G key={k}>
@@ -214,18 +190,6 @@ export function Chart({
                   />
                 )}
               </G>
-            ))}
-            {[0, 360, 720, 1080, 1440].map((v) => (
-              <ST fontFamily="sans-serif"
-                key={v}
-                x={x(v)}
-                y={h - 3}
-                textAnchor={v === 1440 ? "end" : v === 0 ? "start" : "middle"}
-                fontSize="10"
-                fill={palette.muted}
-              >
-                {v === 1440 ? "24:00" : clock(v)}
-              </ST>
             ))}
             <Line
               x1={x(cursor)}

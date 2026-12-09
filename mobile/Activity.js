@@ -1,7 +1,8 @@
+import {timeRange,timeLabel} from "./ChartAxes";
 import React, {useState} from "react";
 import {Pressable, Text, View} from "react-native";
 import {Check, ChevronDown, ChevronUp, Layers} from "lucide-react-native";
-import Svg, {Rect} from "react-native-svg";
+import Svg, {Rect,Text as Label} from "react-native-svg";
 import {palette} from "./palette";
 
 const tone = {cool:palette.olive, heat:palette.terracotta, planned:palette.amber, off:"#706357"};
@@ -16,6 +17,10 @@ export function Activity({names, intervals}) {
   const current = names.includes(selected) ? selected : null;
   const Arrow = open ? ChevronUp : ChevronDown;
   const visible = current ? [current] : names;
+  const [width,resize]=useState(300);
+  const minutes=visible.flatMap(name=>(intervals[name]||[]).flatMap(([a,b])=>[a,b]));
+  const {first,last,ticks}=timeRange(minutes,width);
+  const position=t=>100*(t-first)/(last-first)+"%";
   return <View style={{gap:14,paddingVertical:8}}>
     <Text style={{color:palette.limestone,fontSize:20,fontWeight:"700"}}>AC activity</Text>
     <View style={{backgroundColor:palette.clayShade,borderRadius:10,overflow:"hidden"}}>
@@ -39,8 +44,9 @@ export function Activity({names, intervals}) {
     <View>
       <View style={{...row,marginBottom:5}}>
         <Text style={{...labelStyle,width:labelWidth}}>Room</Text>
-        <View style={{flex:1,flexDirection:"row",justifyContent:"space-between"}}>
-          {["00","06","12","18","24"].map(t=><Text key={t} style={labelStyle}>{t}h</Text>)}
+        <View onLayout={e=>resize(e.nativeEvent.layout.width)} style={{flex:1}}>
+          <Svg width="100%" height={20}>{ticks.map(t=><Label key={t} x={position(t)} y={14}
+            textAnchor={t===first?"start":t===last?"end":"middle"} fontSize={10} fill={palette.muted}>{timeLabel(t)}</Label>)}</Svg>
         </View>
       </View>
       {visible.map(name=>{
@@ -48,9 +54,9 @@ export function Activity({names, intervals}) {
         return <View key={name} style={{...row,minHeight:34}}>
           <Text style={{width:labelWidth,paddingRight:8,fontSize:12,color:palette.limestone}}>{name}</Text>
           <View style={{flex:1,justifyContent:"center",height:34}}>
-            {[0,25,50,75,100].map(x=><View key={x} style={{position:"absolute",left:x+"%",top:0,bottom:0,width:1,backgroundColor:palette.line,opacity:.5}}/>)}
+            {ticks.map(x=><View key={x} style={{position:"absolute",left:position(x),top:0,bottom:0,width:1,backgroundColor:palette.line,opacity:.5}}/>)}
             <View style={{backgroundColor:palette.surface,borderRadius:3,overflow:"hidden"}}>
-              <Svg width="100%" height={12} viewBox="0 0 1440 12" preserveAspectRatio="none"
+              <Svg width="100%" height={12} viewBox={first+" 0 "+(last-first)+" 12"} preserveAspectRatio="none"
                 accessibilityLabel={name+" activity: "+runs.filter(r=>r[2]!=="off").length+" recorded intervals"}>
                 {runs.map(([a,b,mode],i)=><Rect key={i} x={a} y={1} width={Math.max(0,b-a)} height={10}
                   fill={tone[mode]} opacity={mode==="planned"?.28:1}

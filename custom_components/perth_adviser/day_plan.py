@@ -20,7 +20,7 @@ def allocate(now, snapshot, config, ledger, demands, zones):
     for offset in range(24 - now.hour):
         at = hour + timedelta(hours=offset)
         present = [room for name, room in rooms.items() if occupied(
-            room, at, snapshot["rooms"].get(name, {}).get("occupied") if offset == 0 else None)]
+            room, now if offset == 0 else at, snapshot["rooms"].get(name, {}).get("occupied") if offset == 0 else None)]
         weather = hourly.get(at.isoformat(), {})
         outside = number(weather.get("out"))
         load = 0.

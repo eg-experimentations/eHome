@@ -1,4 +1,5 @@
 {
+  "reserve_percent_entity": null,
   "system": null,
   "hvac_activity": null,
   "feedback_contacts": [],

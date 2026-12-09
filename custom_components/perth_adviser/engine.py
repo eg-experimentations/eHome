@@ -38,7 +38,27 @@ def period(t, c):
     return "peak" if c["peak_start"] <= h < c["peak_end"] else "off"
 
 
+def schedule_windows(room):
+    if "windows" in room:
+        return room["windows"]
+    start, end = room["hours"]
+    return [[start * 60, end * 60]] if start != end else [[0, 1440]]
+
+
+def valid_windows(windows):
+    return isinstance(windows, list) and all(
+        isinstance(pair, list) and len(pair) == 2 and all(type(v) is int for v in pair)
+        and 0 <= pair[0] < 1440 and 0 <= pair[1] <= 1440 and pair[0] != pair[1]
+        for pair in windows)
+
+
 def occupied(room, t, presence=None):
+    if "windows" in room:
+        minute = t.hour * 60 + t.minute
+        return presence is not False and any(
+            (start <= minute < end if start < end else minute >= start or minute < end)
+            for start, end in room["windows"])
+
     if presence is not None:
         return presence
     a, b = room["hours"]
@@ -331,7 +351,10 @@ def evaluate(s, c, memory):
     ranked.sort(reverse=True)
     mode = ranked[0][2] if ranked else "off"
     zones = [n for _,n,m in ranked if m==mode]
-    ref = zones[0] if zones and s.get("myzone_capable") else None
+    ref = None
+    if zones and s.get("myzone_capable"):
+        main = c.get("main_zone")
+        ref = main if main in zones else zones[0]
     desired = dict(mode=mode,zones=zones,reference=ref)
     conflict = len({m for _,_,m in ranked})>1
     review_due = sec >= memory.get("review_at", float("inf"))

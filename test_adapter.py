@@ -16,21 +16,25 @@ class IntegrationDryRun(unittest.IsolatedAsyncioTestCase):
         directory.mkdir()
         (directory/"settings.json").write_text(json.dumps(dict(sim.C,automatic_aircon=False)))
         mapping=json.loads((sim.ROOT/"mapping.json").read_text())
-        mapping.update(system="synthetic.main",weather="synthetic.weather",solar_config_entry="fixture",
+        mapping.update(reserve_percent_entity="number.reserve",system="synthetic.main",weather="synthetic.weather",solar_config_entry="fixture",
                        solar_update_entity="synthetic.pvtime")
         mapping["rooms"]["Living"]["climate"]="synthetic.living"
         mapping["power"]["soc"]["entity"]="synthetic.soc"
         (directory/"mapping.json").write_text(json.dumps(mapping))
         def obj(v,**attrs):
             return NS(state=v,attributes=attrs,last_updated=T,last_changed=T-sim.timedelta(hours=1))
-        states={"synthetic.main":obj("off"),"synthetic.living":obj("off",current_temperature=17),
-                "synthetic.soc":obj("50"),"synthetic.weather":obj("sunny"),"synthetic.pvtime":obj("1")}
+        states={"number.reserve":obj("20",unit_of_measurement="%"),"synthetic.main":obj("off"),"synthetic.living":obj("off",current_temperature=17),
+                "synthetic.soc":obj("50"),"synthetic.weather":obj("sunny",temperature=18),"synthetic.pvtime":obj("1")}
         hours=sim.forecast(T,"winter")["hours"]
+        omitted_hour = 20
+        start_weather = T + sim.timedelta(hours=1)
         async def call(domain,service,data,**kwargs):
             if (domain,service)==("weather","get_forecasts"):
-                return {"synthetic.weather":{"forecast":[dict(datetime=k,temperature=v["out"]) for k,v in hours.items()]}}
+                return {"synthetic.weather":{"forecast":[dict(datetime=k,temperature=v["out"]) for k,v in hours.items()
+                    if sim.datetime.fromisoformat(k) >= start_weather]}}
             self.assertEqual((domain,service),("forecast_solar","get_forecast"))
-            return {"watts":{k:v["pv"]*1000 for k,v in hours.items()}}
+            return {"watts":{}, "wh_period":{k:v["pv"]*1000 for k,v in hours.items()
+                                               if sim.datetime.fromisoformat(k).hour != omitted_hour}}
         async def executor(fn,*args):
             return fn(*args)
         hass=NS(config=NS(path=lambda _:directory),states=NS(get=states.get,async_set=Mock()),
@@ -40,7 +44,9 @@ class IntegrationDryRun(unittest.IsolatedAsyncioTestCase):
         async def save(m):
             stored.update(json.loads(json.dumps(m)))
         store=NS(async_save=save,async_load=AsyncMock(side_effect=lambda:dict(stored)))
-        modules={"homeassistant.helpers.event":NS(async_track_utc_time_change=timers,async_track_state_change_event=changes),
+        modules={"homeassistant.helpers.sun":NS(get_astral_event_date=lambda hass,event,day:
+                    sim.datetime.combine(day, T.replace(hour=6 if event=="sunrise" else 19,minute=30).timetz())),
+                 "homeassistant.helpers.event":NS(async_track_utc_time_change=timers,async_track_state_change_event=changes),
                  "homeassistant.helpers.storage":NS(Store=lambda *args:store),
                  "homeassistant.exceptions":NS(HomeAssistantError=RuntimeError)}
         with patch.dict("sys.modules",modules),patch("custom_components.perth_adviser.datetime") as clock:
@@ -51,6 +57,27 @@ class IntegrationDryRun(unittest.IsolatedAsyncioTestCase):
             self.assertIsNotNone(d["battery"])
             await timers.call_args.args[1](T)
             self.assertIsNone(hass.bus.async_fire.call_args.args[1]["action"])
+            self.assertAlmostEqual(d["battery"]["reserve_kwh"], 5.5872)
+            states["synthetic.weather"].last_updated = T - sim.timedelta(minutes=61)
+            await timers.call_args.args[1](T)
+            self.assertIsNone(hass.bus.async_fire.call_args.args[1]["battery"])
+            states["synthetic.weather"].last_updated = T
+            start_weather += sim.timedelta(hours=1)
+            await timers.call_args.args[1](T)
+            self.assertIsNone(hass.bus.async_fire.call_args.args[1]["battery"])
+            start_weather -= sim.timedelta(hours=1)
+            states["number.reserve"] = obj("30", unit_of_measurement="%")
+            await timers.call_args.args[1](T)
+            self.assertAlmostEqual(hass.bus.async_fire.call_args.args[1]["battery"]["reserve_kwh"], 8.3808)
+            states["number.reserve"] = obj("unavailable", unit_of_measurement="%")
+            await timers.call_args.args[1](T)
+            unavailable = hass.bus.async_fire.call_args.args[1]
+            self.assertIsNone(unavailable["battery"])
+            self.assertIsNone(unavailable["battery_limits"]["reserve_percent"])
+            states["number.reserve"] = obj("20", unit_of_measurement="%")
+            omitted_hour = 19  # The sun sets partway through this hour.
+            await timers.call_args.args[1](T)
+            self.assertIsNone(hass.bus.async_fire.call_args.args[1]["battery"])
             await changes.call_args.args[2](NS(data={"old_state":obj("off"),"new_state":obj("cool")},time_fired=T))
             await async_setup(hass,{})
             final=hass.bus.async_fire.call_args.args[1]

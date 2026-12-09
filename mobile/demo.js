@@ -1,12 +1,12 @@
 export const rooms = [
   ["Living room", 24.2, 20, 25, "Sofa"],
-  ["Main bedroom", 23.6, 19, 25, "BedDouble"],
+  ["Bedroom 1", 23.6, 19, 25, "BedDouble"],
   ["Study", 24.8, 20, 25, "Monitor"],
   ["Big room", 24.1, 20, 25, "Armchair"],
-  ["Hall", 23.8, 19, 26, "DoorOpen"],
+  ["Hall", 23.8, 20, 25, "DoorOpen"],
   ["Bedroom 2", 23.1, 19, 25, "BedSingle"],
   ["Bedroom 3", 23.3, 19, 25, "BedSingle"],
-  ["Gym", 24.5, 18, 25, "Dumbbell"],
+  ["Gym", 24.5, 20, 25, "Dumbbell"],
 ];
 export const incidents = [
   {

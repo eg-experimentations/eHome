@@ -7,8 +7,11 @@ from pathlib import Path
 from statistics import mean
 from custom_components.perth_adviser.engine import PERTH, evaluate, flow, occupied, period
 
+from custom_components.perth_adviser.battery_limits import battery_limits
+
 ROOT = Path(__file__).resolve().parent
 C = json.loads((ROOT/"settings.json").read_text())
+C["reserve"] = battery_limits(C)["reserve_kwh"]
 SCENARIOS = {"summer": (1,31,7,6), "winter": (7,10,4,1.4), "mild": (10,22,1,4)}
 
 
@@ -57,7 +60,7 @@ def thermostat(t,rooms,mode,last,zones):
 def replay(scenario, policy, samples=None):
     start = datetime(2026,SCENARIOS[scenario][0],10,tzinfo=PERTH)
     rooms = dict.fromkeys(C["rooms"],22.)
-    e = initial = 6.
+    e = initial = C["capacity"]/2
     mode,zones,last = "off",[],start-timedelta(hours=1)
     memory = {}
     m = dict(cheap=0.,peak=0.,off=0.,export=0.,cost=0.,runtime=0.,starts=0,

@@ -49,7 +49,9 @@ import {
   Info,
 } from "lucide-react-native";
 import { ControllerStatus } from "./ControllerStatus";
-import {HouseholdRooms, livePanel, ManualControl, RangeEditor} from "./RoomControls";
+import {roomSchedules,scheduled,formatWindows} from "./roomSchedules";
+import {HouseholdOverview} from "./HouseholdOverview";
+import {TargetEditor, ScheduleEditor, HouseholdRooms, livePanel, ManualControl, RangeEditor} from "./RoomControls";
 import {RoiReport} from "./RoiReport";
 import { Activity } from "./Activity";
 import { sharedEnabled, SharedHistory } from "./SharedHistory";
@@ -104,7 +106,6 @@ const nav = [
 const hints = {
   Overview: "Live energy, room comfort and the next controller decision.",
   Energy: "AlphaESS · Synthetic readings",
-  Rooms: "Room temperatures, occupancy and automatic cooling eligibility.",
   "History & plan": "Compare observed readings with the plan for each day.",
   Reports: "Daily costs, energy use and controller incidents.",
 };
@@ -222,13 +223,16 @@ function DataRow({ label, value, color = C.ink }) {
     </View>
   );
 }
-function EnergyTotals({now}) {
+function DemoEnergyTotals({now}) {
   const totals=React.useMemo(()=>dailyReport(0,now),[now]);
   const imported=Object.values(totals.imports).reduce((sum,value)=>sum+value,0);
+  return <EnergyTotals totals={{...totals,imported}}/>;
+}
+function EnergyTotals({totals={}}) {
   const columns=[
     ["Household",["Consumed",totals.load,powerColors.home],["Generated",totals.pv,powerColors.solar]],
     ["Battery",["Discharged",totals.discharged,powerColors.battery],["Charged",totals.charged,powerColors.charge]],
-    ["Grid",["Exported",totals.exported,powerColors.grid],["Imported",imported,powerColors.grid]],
+    ["Grid",["Exported",totals.exported,powerColors.grid],["Imported",totals.imported,powerColors.grid]],
   ];
   return <View style={{gap:12}}>
     <Head title="Today’s energy totals"/>
@@ -237,7 +241,7 @@ function EnergyTotals({now}) {
         <Label>{heading.toUpperCase()}</Label>
         {metrics.map(([label,value,color])=><View key={label} style={{gap:2}}>
           <T size={12} color={C.muted}>{label}</T>
-          <T size={18} bold color={color}>{value.toFixed(1)} <T size={11} color={C.muted}>kWh</T></T>
+          <T size={18} bold color={color}>{Number.isFinite(value) ? <>{value.toFixed(1)} <T size={11} color={C.muted}>kWh</T></> : "—"}</T>
         </View>)}
       </View>)}
     </View>
@@ -274,10 +278,10 @@ export default function App() {
   const { width } = useWindowDimensions(),
     wide = width >= 970,
     split = width >= 740;
-  const [tab, setTab] = useState(sharedEnabled ? "Energy" : "Overview"),
+  const [tab, setTab] = useState("Overview"),
     [sheet, S] = useState(""),
     [mode, M] = useState("Default"),
-    [selected, Sel] = useState(["Living room", "Main bedroom", "Study"]),
+    [selected, Sel] = useState(defaultRooms.map(([name])=>name)),
     [mainZone, setMainZone] = useState("Living room"),
     [logPage, setLogPage] = useState(null),
     [reportDay, setReportDay] = useState(0),
@@ -290,6 +294,8 @@ export default function App() {
     [cursor, Cur] = useState(820),
     [room, R] = useState(0),
     [bands, setBands] = useState({}),
+    [targets,setTargets] = useState({}),
+    [schedules,setSchedules] = useState({}),
     [manualMode, setManualMode] = useState("off"),
     [issue, I] = useState(0),
     [acks, Acks] = useState([]),
@@ -301,9 +307,13 @@ export default function App() {
         if (s) {
           let v = JSON.parse(s);
           M(({ Normal: "Default", "Selected rooms": "Custom" })[v.mode] || v.mode || "Default");
-          Sel(v.selected);
-          setMainZone(v.selected.includes(v.mainZone) ? v.mainZone : v.selected[0] || null);
-          setBands(v.bands || {});
+          const migrate=name=>name==="Main bedroom" ? "Bedroom 1" : name;
+          const selection=v.selected.map(migrate);
+          Sel(selection);
+          setMainZone(selection.includes(migrate(v.mainZone)) ? migrate(v.mainZone) : selection[0] || null);
+          setBands(Object.fromEntries(Object.entries(v.bands || {}).map(([name,band])=>[migrate(name),band])));
+          setTargets(v.targets || {});
+          setSchedules(v.schedules || {});
           setManualMode(["heat","cool"].includes(v.manualMode) ? v.manualMode : "off");
           Acks(v.acks || []);
         }
@@ -313,18 +323,19 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (loaded)
-      AsyncStorage.setItem(key, JSON.stringify({ mode, selected, mainZone, acks, bands, manualMode })).catch(
+      AsyncStorage.setItem(key, JSON.stringify({ mode, selected, mainZone, acks, bands, targets, schedules, manualMode })).catch(
         () => {},
       );
-  }, [loaded, mode, selected, mainZone, acks, bands, manualMode]);
+  }, [loaded, mode, selected, mainZone, acks, bands, targets, schedules, manualMode]);
   useEffect(() => {
     if (!live) return;
     const id = setInterval(() => N((m) => (m < 1439 ? m + 1 : 820)), 15000);
     return () => clearInterval(id);
   }, [live]);
   const rooms = defaultRooms.map(([name,temp,low,high,icon])=>[name,temp,...(bands[name]??[low,high]),icon]);
+  const windowsFor = name => schedules[name] ?? roomSchedules[name] ?? [];
   const power = sample(now),
-    allow = eligible(mode, selected),
+    allow = eligible(mode, selected).filter(name=>scheduled(windowsFor(name),now)),
     target = manualMode!=="off" ? "Manual "+(manualMode==="heat"?"heating":"cooling") : allow.length ? "Reassess room comfort" : "Comfort paused",
     next = Math.floor(now / 15 + 1) * 15;
   const go = (t) => {
@@ -340,7 +351,8 @@ export default function App() {
       R(i);
       S("room");
     };
-  const planRoom = allow.includes(mainZone) ? mainZone : allow[0];
+  const planned = eligible(mode,selected).filter(name=>Array.from({length:30},(_,i)=>990+i).every(minute=>scheduled(windowsFor(name),minute)));
+  const planRoom = planned.includes(mainZone) ? mainZone : planned[0];
   const reports = React.useMemo(() => tab === "Reports"
     ? Array.from({length:7}, (_, i) => dailyReport(i, i ? 1440 : now)) : [], [tab, now]);
   const report = reports[reportDay];
@@ -429,7 +441,7 @@ export default function App() {
                   {name}
                 </T>
                 <T size={11} color={C.muted}>
-                  {allow.includes(name) ? "Eligible" : "Excluded"} · {lo}–{hi}°C
+                  {allow.includes(name) ? "Eligible" : "Excluded"} · {lo}–{hi}°C · Target {targets[name]??24}°C
                 </T>
               </View>
             </View>
@@ -468,7 +480,7 @@ export default function App() {
             <T size={26} bold color={powerColors.charge}>{power.soc}% <T size={14} color={C.muted}>· {(power.soc*.12).toFixed(1)} of 12 kWh</T></T>
             <DataRow label="Backup reserve" value="1.5 kWh"/><DataRow label="15:00 projection" value="96%"/>
           </View>
-          <View style={{flex:split?1:undefined}}><EnergyTotals now={now}/></View>
+          <View style={{flex:split?1:undefined}}><DemoEnergyTotals now={now}/></View>
         </View>
       </>
     );
@@ -602,7 +614,7 @@ export default function App() {
                 {tab}
               </T>
             </View>
-            <View><Pill tone="amber">{livePanel && tab==="Rooms" ? "Home Assistant" : shared ? "Shared history" : "Demo data"}</Pill></View>
+            <View><Pill tone="amber">{livePanel && (tab==="Rooms" || tab==="Overview" || tab==="Energy") ? "Home Assistant" : shared ? "Shared history" : "Demo data"}</Pill></View>
           </View>
           <ScrollView
             key={logPage || tab}
@@ -622,16 +634,16 @@ export default function App() {
               <View style={{ gap: 3 }}>
                 <View style={{ ...row, gap: 5 }}>
                   <MapPin size={12} color={C.muted} />
-                  <Label>{shared || (livePanel && tab==="Rooms") ? "PERTH · HOUSEHOLD" : "PERTH · "+dateName(0).toUpperCase()}</Label>
+                  <Label>{shared || (livePanel && (tab==="Rooms" || tab==="Overview" || tab==="Energy")) ? "PERTH · HOUSEHOLD" : "PERTH · "+dateName(0).toUpperCase()}</Label>
                 </View>
                 <T size={wide ? 35 : 28} bold style={{ letterSpacing: -1.25 }}>
                   {tab === "Overview" ? "Household overview" : logPage || tab}
                 </T>
-                <T size={13} color={tab === "Overview" ? powerColors.battery : C.muted}>
-                  {tab === "Overview" ? (power.battery < 0 ? "Charging" : "Discharging")+" · "+clock(now)+" AWST" : shared ? "Household archive" : logPage ? "Reports" : hints[tab]}
-                </T>
+                {tab !== "Rooms" && <T size={13} color={tab === "Overview" ? powerColors.battery : C.muted}>
+                  {tab === "Overview" && livePanel ? "Household adviser · AlphaESS" : tab === "Overview" ? (power.battery < 0 ? "Charging" : "Discharging")+" · "+clock(now)+" AWST" : tab === "Energy" && livePanel ? "AlphaESS · Household energy" : shared ? "Household archive" : logPage ? "Reports" : hints[tab]}
+                </T>}
               </View>
-              {tab === "Overview" && <Btn onPress={edit} style={{ ...outline, padding: 10 }}>
+              {tab === "Overview" && !livePanel && <Btn onPress={edit} style={{ ...outline, padding: 10 }}>
                 <SlidersHorizontal size={15} color={C.muted} />
                 <T size={12} bold>
                   {mode === "Holiday" ? "Holiday mode" : mode}
@@ -639,8 +651,10 @@ export default function App() {
                 <ChevronDown size={14} color={C.muted} />
               </Btn>}
             </View>
-            {tab === "Overview" && <>{overview()}<ControllerStatus/></>}
-            {tab === "Energy" && (shared ? <SharedHistory page={tab}/> : <EnergyPage now={now} DayPick={DayPick}/>)}
+            {tab === "Overview" && (livePanel ? <HouseholdOverview Totals={EnergyTotals} openEnergy={()=>go("Energy")}/> : <>{overview()}<ControllerStatus/></>)}
+            {tab === "Energy" && (shared || livePanel
+              ? <SharedHistory page="Energy" liveEnergy={livePanel} Totals={EnergyTotals}/>
+              : <EnergyPage now={now} DayPick={DayPick}/>)}
             {tab === "Rooms" && livePanel && <HouseholdRooms/>}
             {tab === "Rooms" && !livePanel && (
               <View style={card}>
@@ -739,7 +753,7 @@ export default function App() {
                 )}</>}
               </View>
             )}
-            {tab === "Overview" && (
+            {tab === "Overview" && !livePanel && (
               <View style={{ ...between, flexWrap: "wrap", gap: 9 }}>
                 <View style={{ ...row, gap: 6 }}>
                   <Radio size={14} color={C.muted} />
@@ -796,7 +810,7 @@ export default function App() {
                 <X size={18} color={C.muted} />
               </Btn>
             </View>
-            <ScrollView contentContainerStyle={{ gap: 10 }}>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10 }}>
               {sheet === "mainZone" && selected.map(name=>(
                 <Btn key={name} label={"Use "+name+" as main zone"} style={{...between,paddingVertical:13}}
                   onPress={()=>{setMainZone(name);S("");}}>
@@ -926,6 +940,10 @@ export default function App() {
                     label="Room temperature"
                     value={tempAt(now, 0, room).toFixed(1) + "°C"}
                   />
+                  <TargetEditor name={rooms[room][0]} value={targets[rooms[room][0]]??24}
+                    onSave={value=>setTargets(prev=>({...prev,[rooms[room][0]]:value}))}/>
+                  <ScheduleEditor name={rooms[room][0]} windows={windowsFor(rooms[room][0])}
+                    onSave={windows=>setSchedules(prev=>({...prev,[rooms[room][0]]:windows}))}/>
                   <RangeEditor name={rooms[room][0]} band={rooms[room].slice(2,4)}
                     onSave={band=>setBands(prev=>({...prev,[rooms[room][0]]:band}))}/>
                   <DataRow
@@ -940,7 +958,7 @@ export default function App() {
                   />
                   <DataRow
                     label="Scheduled occupancy"
-                    value={room === 0 || room === 2 ? "Occupied" : "Unoccupied"}
+                    value={formatWindows(windowsFor(rooms[room][0])) || "Off"}
                   />
                   <DataRow label="MyZone / fan" value="Inactive / auto" />
                   <T size={12} color={C.muted}>

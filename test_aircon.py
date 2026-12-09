@@ -100,6 +100,26 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(RuntimeError,"permission"):
                 await handler(NS(context=NS(user_id="viewer"),data=dict(room="Living",low=20,high=25)))
 
+    async def test_split_schedule_persists_and_respects_boundaries(self):
+        from custom_components.perth_adviser.engine import occupied
+        await async_setup(self.hass, {})
+        handlers = {args[1]:args[2] for args, _ in self.hass.services.async_register.call_args_list}
+        handler = handlers["set_room_schedule"]
+        periods = [[420,600],[1080,1260]]
+        call = NS(context=NS(user_id=None), data=dict(room="Living",windows=periods))
+        await handler(call)
+        self.store.async_load.return_value = self.store.async_save.call_args.args[0]
+        await async_setup(self.hass, {})
+        room = self.decision()["room_controls"]["rooms"]["Living"]
+        self.assertEqual(room["windows"], periods)
+        for hour, expected in ((6,False),(7,True),(10,False),(17,False),(18,True),(21,False)):
+            self.assertEqual(occupied(room, self.now.replace(hour=hour,minute=0), True), expected)
+        self.assertFalse(occupied({"windows":[]}, self.now, True))
+        self.assertTrue(occupied({"windows":[[1260,420]]}, self.now.replace(hour=2)))
+        call.data["windows"] = [[420,420]]
+        with self.assertRaises(RuntimeError):
+            await handler(call)
+
     async def test_household_session(self):
         self.states["climate.main"].state = "cool"
         await async_setup(self.hass, {})

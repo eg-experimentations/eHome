@@ -8,7 +8,8 @@ import replay as sim
 from custom_components.perth_adviser.adapter import normalized, snapshot
 from custom_components.perth_adviser.engine import budget,evaluate,flow,period,plan,stamp
 
-C=sim.C
+# The original synthetic regression scenarios model a 12 kWh battery.
+C=dict(sim.C, capacity=12, reserve=1.5, reserve_percent=12.5)
 T=stamp("2026-07-11T09:00:00+08:00")
 
 
@@ -160,7 +161,7 @@ class Acceptance(unittest.TestCase):
         for name in sim.SCENARIOS:
             a=sim.replay(name,"adviser")
             b=sim.replay(name,"baseline")
-            self.assertTrue(0<=a["end"]<=C["capacity"])
+            self.assertTrue(0<=a["end"]<=sim.C["capacity"])
             self.assertGreaterEqual(b["soc_mae_pp"],0)
             results[name]=a
         self.assertGreater(results["winter"]["topup"],results["summer"]["topup"])

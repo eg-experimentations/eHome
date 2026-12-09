@@ -2,36 +2,88 @@ class EHomePanel extends HTMLElement {
   connectedCallback() {
     if (!this.frame) {
       this.frame=document.createElement("iframe");
-      this.frame.src="/local/ehome/index.html?history=shared";
       this.frame.title="eHome";
-      this.frame.style.cssText="border:0;width:100%;height:100%";
-      this.style.cssText="display:block;height:100%";
+      this.frame.style.cssText="display:block;border:0;width:100%;height:100%";
+      this.style.cssText="display:block;height:100vh;height:100dvh;max-height:100%";
       this.append(this.frame);
     }
+    this.frame.src="/local/ehome/index.html?history=shared&entry=overview-totals&v=solar-forecast-1";
     window.addEventListener("message",this.onMessage);
   }
   disconnectedCallback() {window.removeEventListener("message",this.onMessage);}
   roomState() {
     const states=this.hass.states;
-    const config=states["sensor.perth_household_advice"]?.attributes.room_controls;
+    const adviser=states["sensor.perth_household_advice"];
+    const config=adviser?.attributes.room_controls;
     if (!config) throw new Error("Update or connect the household controller to use room controls.");
     const system=states[config.system];
     const rooms=Object.entries(config.rooms).map(([name,room])=>{
       const zone=states[room.entity];
       const raw=zone?.attributes.current_temperature;
       const temp=Number.isFinite(raw) ? (config.unit==="°F" ? (raw-32)*5/9 : raw) : null;
-      return {name,band:room.band,temp,open:zone?.state==="heat_cool",mapped:!!zone,
-        known:["off","heat_cool"].includes(zone?.state),allowed:!room.enabled || states[room.enabled]?.state==="on"};
+      const a=zone?.attributes??{};
+      const unit=a.temperature_unit??config.unit??"°C";
+      const target=Number.isFinite(a.temperature)?a.temperature:null;
+      const step=a.target_temp_step;
+      const editableTarget=["off","heat_cool"].includes(zone?.state) && (a.supported_features & 1)!==0 &&
+        target!==null && Number.isFinite(a.min_temp) && Number.isFinite(a.max_temp) &&
+        Number.isFinite(step) && step>0;
+      return {name,target,unit,editableTarget,min:a.min_temp,max:a.max_temp,step,entity:room.entity,windows:room.windows,band:room.band,temp,open:zone?.state==="heat_cool",mapped:!!zone,
+        known:["off","heat_cool"].includes(zone?.state),
+        allowed:room.windows?.length!==0 && (!room.enabled || states[room.enabled]?.state==="on")};
     });
-    return {system:config.system,state:system?.state??"unavailable",modes:system?.attributes.hvac_modes??[],rooms};
+    const controls=adviser.attributes.observed_controls;
+    const observed=Array.isArray(controls) ? controls[3] : null;
+    const zoneReported=!["unknown","unavailable"].includes(adviser.state) &&
+      typeof observed==="string" && observed.trim() && !["unknown","unavailable","inactive"].includes(observed.toLowerCase());
+    return {eZoneReference:zoneReported ? observed : null, referenceCheckedAt:adviser.attributes.time,
+      preferences:config.preferences,system:config.system,state:system?.state??"unavailable",modes:system?.attributes.hvac_modes??[],rooms};
+  }
+  dailyTotals() {
+    const prefix="sensor.al7021026012270_";
+    const counters={load:"total_load",pv:"daily_pv_generation",discharged:"daily_battery_discharge",
+      charged:"daily_battery_charge",exported:"daily_feed_in",imported:"daily_grid_consumption"};
+    const totals={};
+    for (const [metric,suffix] of Object.entries(counters)) {
+      const sensor=this.hass.states[prefix+suffix];
+      const raw=sensor?.state;
+      const value=typeof raw==="string" && raw.trim()!=="" ? Number(raw) : NaN;
+      totals[metric]=sensor?.attributes.unit_of_measurement==="kWh" && Number.isFinite(value) && value>=0 ? value : null;
+    }
+    return totals;
   }
   async roomCommand(data) {
+    if (data.action==="overview") {
+      const sensor=this.hass?.states?.["sensor.perth_household_advice"];
+      if (!sensor?.attributes.telemetry || ["unknown","unavailable"].includes(sensor.state))
+        throw new Error("Household adviser readings are unavailable.");
+      const {telemetry,time,reason}=sensor.attributes;
+      return {power:telemetry,solarForecast:sensor.attributes.solar_forecast,updated:time || sensor.last_updated,reason,dailyTotals:this.dailyTotals()};
+    }
     const before=this.roomState();
     if (data.action==="read") return before;
     let confirmed;
-    if (data.action==="band") {
+    if (data.action==="target") {
+      const room=before.rooms.find(r=>r.name===data.room);
+      const value=data.temperature;
+      if (!room?.editableTarget || !Number.isFinite(value) || value<room.min || value>room.max)
+        throw new Error("Target temperature is unavailable or outside the room’s limits.");
+      const steps=(value-room.min)/room.step;
+      if (Math.abs(steps-Math.round(steps))>0.00001)
+        throw new Error("Choose a supported temperature increment.");
+      await this.hass.callService("climate","set_temperature",{entity_id:room.entity,temperature:value});
+      confirmed=s=>s.rooms.some(r=>r.entity===room.entity && r.known && r.target===value);
+    } else if (data.action==="band") {
       await this.hass.callService("perth_adviser","set_room_band",{room:data.room,low:data.low,high:data.high});
       confirmed=s=>s.rooms.some(r=>r.name===data.room && r.band[0]===data.low && r.band[1]===data.high);
+    } else if (data.action==="preferences") {
+      const {selected,main,previous}=data;
+      await this.hass.callService("perth_adviser","set_room_preferences",{selected,main,previous});
+      confirmed=s=>s.preferences?.main===main && s.preferences.selected.length===selected.length &&
+        selected.every(n=>s.preferences.selected.includes(n));
+    } else if (data.action==="schedule") {
+      await this.hass.callService("perth_adviser","set_room_schedule",{room:data.room,windows:data.windows});
+      confirmed=s=>s.rooms.some(r=>r.name===data.room && JSON.stringify(r.windows)===JSON.stringify(data.windows));
     } else if (data.action==="power") {
       const mode=data.mode;
       if (!["off","heat","cool"].includes(mode) || !["off","heat","cool"].includes(before.state))
