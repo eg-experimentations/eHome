@@ -18,8 +18,7 @@ export function Activity({names, intervals}) {
   const Arrow = open ? ChevronUp : ChevronDown;
   const visible = current ? [current] : names;
   const [width,resize]=useState(300);
-  const minutes=visible.flatMap(name=>(intervals[name]||[]).flatMap(([a,b])=>[a,b]));
-  const {first,last,ticks}=timeRange(minutes,width);
+  const {first,last,ticks}=timeRange([0,1440],width);
   const position=t=>100*(t-first)/(last-first)+"%";
   return <View style={{gap:14,paddingVertical:8}}>
     <Text style={{color:palette.limestone,fontSize:20,fontWeight:"700"}}>AC activity</Text>

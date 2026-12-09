@@ -1,5 +1,5 @@
 import {readHouseholdHistory} from "./householdHistory";
-import {chartAxes,ChartAxes,useEnergyChartHeight} from "./ChartAxes";
+import {chartAxes,ChartAxes,useEnergyChartHeight,timeLabel} from "./ChartAxes";
 import React, {useEffect,useState} from "react";
 import {Platform,Pressable,Text,View} from "react-native";
 import Svg,{Circle,Line,Path} from "react-native-svg";
@@ -16,12 +16,12 @@ const perthDay = offset=>new Date(Date.now()+OFFSET+offset*DAY).toISOString().sl
 export const sharedEnabled = Platform.OS==="web" && typeof window!=="undefined" &&
   new URLSearchParams(window.location.search).get("history")==="shared";
 
-export function SharedHistory({page,liveEnergy=false,Totals}) {
+export function SharedHistory({page,liveEnergy=false,livePlan=false,Totals}) {
   const [offset,shift]=useState(page==="ROI"?-1:0), [field,choose]=useState("Solar"), [result,setResult]=useState(null);
   const [index,pick]=useState(null), [width,resize]=useState(300);
   const day=perthDay(offset);
   const todayLive=liveEnergy && offset===0;
-  const {snapshot,error:liveError}=useHouseholdSnapshot(todayLive);
+  const {snapshot,error:liveError}=useHouseholdSnapshot(todayLive || (livePlan && offset===0));
   useEffect(()=>{
     let timer;
     const abort=new AbortController();
@@ -58,6 +58,22 @@ export function SharedHistory({page,liveEnergy=false,Totals}) {
       (intervals[room]??=[]).push([minute(r),minute(next),mode]);
     }
   });
+  const evaluationAge=Date.now()-Date.parse(snapshot?.updated);
+  const hasProjection=livePlan && offset===0 && evaluationAge>=0 && evaluationAge<600000 && Array.isArray(snapshot?.acWindows);
+  const projected=[];
+  if(hasProjection){
+    for(const w of snapshot.acWindows){
+      const from=Math.max(Date.parse(w.start)/1000,Date.now()/1000,start);
+      const to=Math.min(Date.parse(w.end)/1000,start+86400);
+      if(!(to>from) || !Array.isArray(w.zones) || !w.zones.length)continue;
+      const a=(from-start)/60,b=(to-start)/60;
+      projected.push({...w,a,b});
+      for(const name of w.zones){
+        if(!names.includes(name))names.push(name);
+        (intervals[name]??=[]).push([a,b,"planned"]);
+      }
+    }
+  }
   const [key,color]=fields[field];
   const values=rows.map(r=>r.power[key]).filter(Number.isFinite);
   const chartHeight=useEnergyChartHeight(160);
@@ -85,6 +101,17 @@ export function SharedHistory({page,liveEnergy=false,Totals}) {
         (Number.isFinite(Date.parse(snapshot.updated)) ? " · "+new Date(snapshot.updated).toLocaleString("en-AU",{timeZone:"Australia/Perth"})+" AWST" : "")
       : liveError || "Reading household telemetry…"}</Text>}
     {todayLive && field==="Solar" && <MeasuredPowerChart height={chartHeight} rows={rows} snapshot={snapshot} start={start}/>}
+    {page==="History & plan" && <>
+      {livePlan && offset===0 && <View style={{gap:8}}>
+        <Text style={{...text,fontWeight:"700",fontSize:18}}>Upcoming AC outlook</Text>
+        {projected.length ? projected.map((w,i)=><View key={i} style={{gap:2}}>
+          <Text style={text}>{timeLabel(Math.floor(w.a))}–{timeLabel(Math.ceil(w.b))} AWST · {w.mode==="heat"?"Heating":"Cooling"}</Text>
+          <Text style={muted}>{w.zones.join(", ")}</Text>
+        </View>) : <Text style={muted}>{hasProjection?"No further AC runs projected today.":snapshot ? "No current AC projection from the controller." : liveError || "Reading the controller plan…"}</Text>}
+        {projected.length>0 && <Text style={muted}>Estimated windows update as conditions change.</Text>}
+      </View>}
+      <Activity names={names} intervals={intervals}/>
+    </>}
     {!report?<Text style={muted}>{result?.day===day && result.error?"Shared history unavailable. Check the household connection.":"Loading shared history…"}</Text>
     :page==="ROI"?<RoiReport costDays={report.costDays} day={day} actual={report.cost.netCost} covered={report.cost.coveredMinutes} finished={offset<0}/>
     :!rows.length?<Text style={muted}>No household readings recorded for this date.</Text>
@@ -92,7 +119,7 @@ export function SharedHistory({page,liveEnergy=false,Totals}) {
     :page==="Daily cost log"?<><Text style={text}>Net electricity cost · A${report.cost.netCost.toFixed(2)}</Text>
       <Text style={muted}>Imports A${report.cost.importCost.toFixed(2)} · Export credit A${report.cost.exportCredit.toFixed(2)}</Text>
       <Text style={muted}>Estimated from {Math.round(report.cost.coveredMinutes)} observed minutes. Excludes supply charges and gaps.</Text></>
-    :page==="History & plan"?<Activity names={names} intervals={intervals}/>
+    :page==="History & plan"?null
     :todayLive && field==="Solar"?null:<>
       <Text style={text}>{field} · {current && time(current)} · {current?.power[key]??"Unavailable"} {key==="soc"?"%":"kW"}</Text>
       <View onLayout={e=>resize(e.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true} onResponderTerminationRequest={()=>false} onResponderGrant={scrub} onResponderMove={scrub} style={{touchAction:"none"}}>

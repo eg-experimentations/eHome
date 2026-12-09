@@ -59,7 +59,7 @@ def allocate(now, snapshot, config, ledger, demands, zones):
 
 def compare_choices(now, snapshot, config, ledger, mode, zones, age, recovery, verified_soc):
     """Compare a run and a pause under the same daily budget through Perth midnight."""
-    if age is None or not 0 <= age <= config["forecast_minutes"] or not zones:
+    if age is None or not 0 <= age <= config["forecast_minutes"]:
         return None
     from .engine import flow
     hours = snapshot.get("forecast", {}).get("hours", {})
@@ -86,6 +86,7 @@ def compare_choices(now, snapshot, config, ledger, mode, zones, age, recovery, v
         at=end
     leak=config.get("pacing",{}).get("thermal_leak_per_hour",.09)
     def project(run):
+        windows=[]
         temps=temperatures.copy()
         left=max(0,config.get("daily_aircon_hours",7)-ledger["seconds"]/3600)
         energy=(verified_soc*config["capacity"]/100 if verified_soc is not None else config["reserve"])
@@ -114,6 +115,11 @@ def compare_choices(now, snapshot, config, ledger, mode, zones, age, recovery, v
                 active=[]
                 operating="off"
             if active:
+                end=(at+timedelta(hours=dt)).isoformat()
+                if windows and windows[-1]["end"]==at.isoformat() and windows[-1]["zones"]==active and windows[-1]["mode"]==operating:
+                    windows[-1]["end"]=end
+                else:
+                    windows.append(dict(start=at.isoformat(),end=end,zones=list(active),mode=operating))
                 left-=dt
                 if previous=="off":
                     score+=.05
@@ -130,8 +136,9 @@ def compare_choices(now, snapshot, config, ledger, mode, zones, age, recovery, v
                     lo,hi=config["rooms"][n]["band"]
                     gap=max(0,lo-next_temp,next_temp-hi)
                     score+=dt*(gap+gap**2)
-        return score-4*energy*config["eta_d"]*config["rates"][period(midnight,config)]
-    return project(True),project(False)
+        return score-4*energy*config["eta_d"]*config["rates"][period(midnight,config)], windows
+    paused=project(False)
+    return (project(True) if zones else paused),paused
 
 
 def choose(t, s, c, demands, desired, age, recovery, soc, elapsed):
@@ -141,15 +148,13 @@ def choose(t, s, c, demands, desired, age, recovery, soc, elapsed):
     daily["method"]="hourly allocation"
     required=c["min_on"] if actual=="off" else min(5,c["min_on"])
     daily["deferred"]=mode in ("heat","cool") and daily["hourly_allowance_minutes"]<required
-    if mode in ("heat","cool"):
-        choices=compare_choices(t,s,c,s["runtime_ledger"],mode,zones,age,recovery,
-                                soc)
-        if choices:
-            daily["method"]="forecast comparison"
-            run_score,pause_score=choices
-            daily.update(projected_run_score=round(run_score,3),projected_pause_score=round(pause_score,3))
-            if abs(run_score-pause_score)>.02:
-                daily["deferred"]=pause_score<run_score
+    choices=compare_choices(t,s,c,s["runtime_ledger"],mode,zones,age,recovery,soc)
+    if choices and mode in ("heat","cool"):
+        daily["method"]="forecast comparison"
+        (run_score,_),(pause_score,_)=choices
+        daily.update(projected_run_score=round(run_score,3),projected_pause_score=round(pause_score,3))
+        if abs(run_score-pause_score)>.02:
+            daily["deferred"]=pause_score<run_score
     # Batch continuing demand into sessions; the normal thermostat can still stop at any poll.
     continuing=actual==mode and actual in ("heat","cool")
     cheap_allocation=period(t,c)=="cheap" and daily["hourly_allowance_minutes"]>=required
@@ -158,4 +163,6 @@ def choose(t, s, c, demands, desired, age, recovery, soc, elapsed):
     remaining=c.get("daily_aircon_hours",7)*60-s["runtime_ledger"]["seconds"]/60
     if mode in ("heat","cool") and remaining-daily["protected_minutes"]<required:
         daily["deferred"]=True
+    if choices:
+        daily["projected_windows"]=choices[1 if daily["deferred"] else 0][1]
     return daily

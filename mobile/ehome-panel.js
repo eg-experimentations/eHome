@@ -59,7 +59,7 @@ class EHomePanel extends HTMLElement {
         throw new Error("Household adviser readings are unavailable.");
       const {telemetry,time,reason,battery_limits,battery,battery_reason,aircon_status}=sensor.attributes;
       return {limits:battery_limits,projected:battery?.projected_kwh,gridCharge:battery?.grid_kwh,
-        assessment:battery_reason,controller:aircon_status,power:telemetry,solarForecast:sensor.attributes.solar_forecast,updated:time || sensor.last_updated,reason,dailyTotals:this.dailyTotals()};
+        assessment:battery_reason,controller:aircon_status,power:telemetry,solarForecast:sensor.attributes.solar_forecast,acWindows:sensor.attributes.daily_runtime_plan?.projected_windows,updated:time || sensor.last_updated,reason,dailyTotals:this.dailyTotals()};
     }
     const before=this.roomState();
     if (data.action==="read") return before;
