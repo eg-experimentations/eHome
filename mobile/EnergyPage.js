@@ -1,4 +1,4 @@
-import {chartAxes,ChartAxes} from "./ChartAxes";
+import {chartAxes,ChartAxes,useEnergyChartHeight} from "./ChartAxes";
 import React, { useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import Svg, { Circle, Line, Path } from "react-native-svg";
@@ -34,7 +34,8 @@ export function EnergyPage({ now, DayPick }) {
   for (let m = 0; m < end; m += 5) points.push(m);
   points.push(end);
   const values = points.map(value);
-  const axes=chartAxes(points,values,width,178,unit);
+  const chartHeight=useEnergyChartHeight(207);
+  const axes=chartAxes(points,values,width,chartHeight-29,unit);
   const {x,y,bottom,left}=axes;
   const line = points.map((m,i) => (i ? "L" : "M") + x(m) + " " + y(values[i])).join(" ");
 
@@ -87,7 +88,7 @@ export function EnergyPage({ now, DayPick }) {
     <View accessible focusable accessibilityRole="adjustable" accessibilityLabel="Inspect energy trend"
       accessibilityValue={{min:0,max:end,now:cursor,text:clock(cursor)}}
       onLayout={e=>size(e.nativeEvent.layout.width)} {...gestures} style={{touchAction:"none"}}>
-      <View pointerEvents="none"><Svg width="100%" height={207}>
+      <View pointerEvents="none"><Svg width="100%" height={chartHeight}>
         <ChartAxes axes={axes}/>
         <Path d={line+" L"+x(end)+" "+bottom+" L"+left+" "+bottom+" Z"} fill={color} opacity={0.12}/>
         <Path d={line} stroke={color} strokeWidth={2} fill="none"/>

@@ -1,5 +1,5 @@
 import {readHouseholdHistory} from "./householdHistory";
-import {chartAxes,ChartAxes} from "./ChartAxes";
+import {chartAxes,ChartAxes,useEnergyChartHeight} from "./ChartAxes";
 import React, {useEffect,useState} from "react";
 import {Platform,Pressable,Text,View} from "react-native";
 import Svg,{Circle,Line,Path} from "react-native-svg";
@@ -60,7 +60,8 @@ export function SharedHistory({page,liveEnergy=false,Totals}) {
   });
   const [key,color]=fields[field];
   const values=rows.map(r=>r.power[key]).filter(Number.isFinite);
-  const axes=chartAxes(rows.map(minute),values,width,136,key==="soc"?"%":"kW");
+  const chartHeight=useEnergyChartHeight(160);
+  const axes=chartAxes(rows.map(minute),values,width,chartHeight-24,key==="soc"?"%":"kW");
   const {x,y}=axes;
   let last=null;
   const path=rows.map(r=>{
@@ -83,7 +84,7 @@ export function SharedHistory({page,liveEnergy=false,Totals}) {
       ? "Latest "+field.toLowerCase()+" · "+(Number.isFinite(snapshot.power?.[key]) ? snapshot.power[key]+" "+(key==="soc"?"%":"kW") : "Unavailable")+
         (Number.isFinite(Date.parse(snapshot.updated)) ? " · "+new Date(snapshot.updated).toLocaleString("en-AU",{timeZone:"Australia/Perth"})+" AWST" : "")
       : liveError || "Reading household telemetry…"}</Text>}
-    {todayLive && field==="Solar" && <MeasuredPowerChart rows={rows} snapshot={snapshot} start={start}/>}
+    {todayLive && field==="Solar" && <MeasuredPowerChart height={chartHeight} rows={rows} snapshot={snapshot} start={start}/>}
     {!report?<Text style={muted}>{result?.day===day && result.error?"Shared history unavailable. Check the household connection.":"Loading shared history…"}</Text>
     :page==="ROI"?<RoiReport costDays={report.costDays} day={day} actual={report.cost.netCost} covered={report.cost.coveredMinutes} finished={offset<0}/>
     :!rows.length?<Text style={muted}>No household readings recorded for this date.</Text>
@@ -95,7 +96,7 @@ export function SharedHistory({page,liveEnergy=false,Totals}) {
     :todayLive && field==="Solar"?null:<>
       <Text style={text}>{field} · {current && time(current)} · {current?.power[key]??"Unavailable"} {key==="soc"?"%":"kW"}</Text>
       <View onLayout={e=>resize(e.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true} onResponderTerminationRequest={()=>false} onResponderGrant={scrub} onResponderMove={scrub} style={{touchAction:"none"}}>
-        <View pointerEvents="none"><Svg width="100%" height={160}><ChartAxes axes={axes}/><Path d={path} fill="none" stroke={color} strokeWidth={2}/>
+        <View pointerEvents="none"><Svg width="100%" height={chartHeight}><ChartAxes axes={axes}/><Path d={path} fill="none" stroke={color} strokeWidth={2}/>
           {cursor!=null && <React.Fragment>
             <Line x1={cursor} x2={cursor} y1={6} y2={axes.bottom} stroke={palette.limestone} strokeWidth={1.5}/>
             <Circle cx={cursor} cy={6} r={3} fill={palette.limestone}/>

@@ -1,4 +1,10 @@
 import React from "react";
+import {useWindowDimensions} from "react-native";
+
+export function useEnergyChartHeight(desktopHeight) {
+  const {width,height}=useWindowDimensions();
+  return Math.min(width,height)<=600 ? Math.round(height*0.60) : desktopHeight;
+}
 import {Line, Text as Label} from "react-native-svg";
 import {palette} from "./palette";
 
