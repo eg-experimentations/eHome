@@ -23,13 +23,12 @@ const pine = "#f0f6ff",
   mint = "#bca4ff";
 export function Mark({ size = 33 }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 36 36">
-      <Rect width="36" height="36" rx="10" fill={palette.terracotta} />
-      <Path
-        d="M6 23 L15 10 L19 10 L12 23 Z M15 26 L24 13 L29 13 L20 26 Z"
-        fill={palette.charcoal}
-      />
-    </Svg>
+    <Image
+      source={require("./assets/ehome-logo.png")}
+      resizeMode="contain"
+      accessible={false}
+      style={{ width: size, height: size, borderRadius: size / 5 }}
+    />
   );
 }
 export function House() {

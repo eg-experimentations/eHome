@@ -3,11 +3,12 @@
     "name": "eHome",
     "slug": "current-household",
     "version": "0.1.0",
+    "icon": "./assets/ehome-logo.png",
     "orientation": "default",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.egexperimentations.currenthousehold"
     },
-    "web": { "bundler": "metro", "output": "single" }
+    "web": { "favicon": "./assets/ehome-logo.png", "bundler": "metro", "output": "single" }
   }
 }
