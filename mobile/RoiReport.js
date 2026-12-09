@@ -1,12 +1,12 @@
-import React,{useEffect,useState} from "react";
-import {Pressable,Text,TextInput,View} from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import React,{useState} from "react";
+import {Pressable,Text,View} from "react-native";
+import Svg,{Circle,Path,Line} from "react-native-svg";
+import {ChartAxes,chartAxes} from "./ChartAxes";
 import {palette as p} from "./palette";
 import months from "./cost-benchmark.json";
 
 const money = value=>new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(value);
-const annualSavings=months.reduce((sum,m)=>sum+m.previous-m.controller,0);
-const storageKey="ehome-roi-setup-cost-aud";
+
 const muted={color:p.muted,fontSize:13,lineHeight:19};
 const heading={color:p.limestone,fontSize:18,fontWeight:"700"};
 const row={flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12};
@@ -56,30 +56,74 @@ function Accumulation({days,through,finished}){
   </View>;
 }
 
+const series=[
+  {key:"previous",label:"Previous expenditure",color:p.amber},
+  {key:"current",label:"Current expenditure",color:p.terracotta},
+  {key:"saving",label:"Difference saved",color:p.olive},
+];
+
+function ReturnTrend({day,days=[],finished}){
+  const [width,resize]=useState(340),[recorded,selectRecorded]=useState(false),[selection,pick]=useState(null);
+  const available=(days||[]).filter(r=>r.day<=day && (r.day<day || finished) &&
+    r.covered>=1440-1/60 && Number.isFinite(r.actual)).sort((a,b)=>a.day.localeCompare(b.day));
+  // Match previous-household costs to the same complete Perth days as the observations.
+  const periods=recorded ? available.map(r=>{
+    const [year,month]=r.day.split("-").map(Number);
+    return {label:r.day.slice(8)+"/"+r.day.slice(5,7),previous:months[month-1].previous/new Date(Date.UTC(year,month,0)).getUTCDate(),current:r.actual};
+  }) : Array.from({length:12},(_,i)=>{
+    const m=months[(i+3)%12];
+    return {label:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][m.month-1],previous:m.previous,current:m.controller};
+  });
+  let previous=0,current=0;
+  const points=periods.map(period=>{
+    previous+=period.previous;
+    current+=period.current;
+    return {label:period.label,previous,current,saving:previous-current};
+  });
+  const last=points.length-1;
+  const index=Math.min(selection??last,last);
+  const active=points[index];
+  const axes=chartAxes([0,100], [0,...points.flatMap(v=>series.map(s=>v[s.key]))],width,150,"AUD");
+  const position=i=>last>0?100*i/last:0;
+  const labels=Array.from(new Set([0,Math.round(last/3),Math.round(2*last/3),last])).filter(i=>i>=0);
+  const chart={...axes,time:{...axes.time,ticks:labels.map(position)}};
+  function scrub(e){
+    const px=e.nativeEvent.locationX??e.nativeEvent.offsetX;
+    if(Number.isFinite(px)) pick(Math.round(axes.minuteAt(px)*last/100));
+  }
+  return <View style={{gap:12,borderTopWidth:1,borderColor:p.line,paddingTop:18}}>
+    <Text style={heading}>Projected return on investment</Text>
+    <View style={{flexDirection:"row",gap:16}}>{["Projection","Recorded"].map((label,i)=><Pressable key={label}
+      accessibilityRole="button" accessibilityState={{selected:recorded===Boolean(i)}}
+      onPress={()=>{selectRecorded(Boolean(i));pick(null);}} style={{minHeight:44,justifyContent:"center",borderBottomWidth:2,borderColor:recorded===Boolean(i)?p.terracotta:"transparent"}}>
+      <Text style={{color:recorded===Boolean(i)?p.limestone:p.muted}}>{label}</Text></Pressable>)}</View>
+    {active ? <>
+      <Text style={{color:p.olive,fontSize:24,fontWeight:"700"}}>{money(active.saving)} <Text style={muted}>cumulative savings</Text></Text>
+      <Text style={muted}>{recorded?"Recorded net costs and the previous-household benchmark, accumulated over complete recorded days.":"April 2025 – March 2026 · Modelled cumulative electricity costs. Savings are the difference between the previous and current setups."}</Text>
+      <View onLayout={e=>resize(e.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true} onResponderGrant={scrub}
+        onResponderMove={scrub} style={{touchAction:"none"}}>
+        <View pointerEvents="none"><Svg width="100%" height={176} accessibilityLabel="Cumulative previous expenditure, current expenditure and savings in Australian dollars">
+          <ChartAxes axes={chart} formatX={v=>points[Math.round(v*last/100)].label}/>
+          <Line x1={axes.x(position(index))} x2={axes.x(position(index))} y1={axes.top} y2={axes.bottom} stroke={p.muted} strokeDasharray="3 4"/>
+          {series.map(s=><React.Fragment key={s.key}>
+            <Path d={points.map((pt,i)=>(i?"L":"M")+axes.x(position(i))+" "+axes.y(pt[s.key])).join(" ")} fill="none" stroke={s.color} strokeWidth={2}/>
+            <Circle cx={axes.x(position(index))} cy={axes.y(active[s.key])} r={3} fill={s.color}/>
+          </React.Fragment>)}
+        </Svg></View>
+      </View>
+      <Text style={muted}>Through {recorded?available[index].day:active.label} · Drag to inspect</Text>
+      {series.map(s=><View key={s.key} style={row}><Text style={{color:s.color}}>{s.label}</Text><Text style={heading}>{money(active[s.key])}</Text></View>)}
+    </>:<Text style={muted}>The recorded comparison starts with the first complete Perth day.</Text>}
+  </View>;
+}
+
 export function RoiReport({day,actual,covered=0,finished,demo=false,costDays}){
-  const [saved,setSaved]=useState(null),[draft,setDraft]=useState(""),[ready,setReady]=useState(false),[error,setError]=useState("");
-  useEffect(()=>{
-    let active=true;
-    AsyncStorage.getItem(storageKey).then(v=>{if(active && v && Number(v)>0){
-      setSaved(Number(v));setDraft(v);
-    }}).catch(()=>{}).finally(()=>{if(active)setReady(true);});
-    return ()=>{active=false;};
-  },[]);
   const budget=dayBudget(day);
   const observed=Number.isFinite(actual)&&covered>0;
   const complete=observed&&finished&&covered>=1440-1/60;
   const diff=actual-budget, cents=Math.round(diff*100);
   const items=[{label:"Controller prediction · full day",value:budget,color:p.amber}];
   if(observed) items.push({label:complete?"Actual daily cost":"Recorded cost so far",value:actual,color:p.terracotta});
-  const cost=Number(draft);
-  const valid=draft.trim()===""||(/^\d+(\.\d{1,2})?$/.test(draft.trim())&&Number.isFinite(cost)&&cost>0);
-  async function save(){
-    try{
-      if(draft.trim()===""){await AsyncStorage.removeItem(storageKey);setSaved(null);}
-      else{await AsyncStorage.setItem(storageKey,String(cost));setSaved(cost);}
-      setError("");
-    }catch{setError("Could not save the setup cost on this device.");}
-  }
   return <View style={{gap:18}}>
     <View style={{gap:6}}><Text style={heading}>Daily expenditure</Text>
       {complete?<><Text style={{color:cents>0?p.terracotta:p.olive,fontSize:26,fontWeight:"700"}}>
@@ -90,24 +134,6 @@ export function RoiReport({day,actual,covered=0,finished,demo=false,costDays}){
     <CostBars items={items}/>
     <Text style={muted}>The prediction is the modelled monthly cost divided by the days in this month. Both costs include export credits and exclude supply charges.</Text>
     <Accumulation days={costDays} through={day} finished={finished}/>
-    <View style={{gap:6,borderTopWidth:1,borderColor:p.line,paddingTop:18}}>
-      <Text style={heading}>Projected return on investment</Text>
-      <Text style={{color:p.olive,fontSize:23,fontWeight:"700"}}>{money(annualSavings)} / year</Text>
-      <Text style={muted}>Modelled saving versus the previous household at 30¢/kWh. The controller uses midday charging, time-of-use prices and overnight grid backup. The April 2025–March 2026 model includes tariff and setup changes.</Text>
-    </View>
-    <View style={{gap:8}}><Text style={{color:p.limestone,fontWeight:"600"}}>One-off setup cost (AUD)</Text>
-      <View style={row}>
-        <TextInput accessibilityLabel="One-off setup cost in AUD" editable={ready} value={draft} onChangeText={setDraft} keyboardType="decimal-pad"
-          placeholder="Enter cost" placeholderTextColor={p.muted} style={{flex:1,color:p.limestone,padding:10,borderWidth:1,borderColor:p.line,borderRadius:8}}/>
-        <Pressable accessibilityRole="button" accessibilityLabel="Save setup cost" disabled={!ready||!valid} onPress={save}
-          style={{padding:12,borderRadius:8,backgroundColor:p.clayShade,opacity:ready&&valid?1:.5}}><Text style={{color:p.terracotta}}>Save</Text></Pressable>
-      </View>
-      <Text style={muted}>{error||(!valid?"Enter a positive amount with up to two decimal places.":"Saved on this device. Include the upfront costs you want to recover.")}</Text>
-    </View>
-    {saved>0 && <View style={{gap:7}}>
-      <View style={row}><Text style={muted}>Projected first-year ROI</Text><Text style={heading}>{((annualSavings-saved)/saved*100).toFixed(1)}%</Text></View>
-      <View style={row}><Text style={muted}>Simple payback</Text><Text style={heading}>{(saved/annualSavings*12).toFixed(1)} months</Text></View>
-      <Text style={muted}>Based on {money(saved)} upfront and the modelled annual saving. Excludes ongoing maintenance and financing.</Text>
-    </View>}
+    <ReturnTrend day={day} days={costDays} finished={finished}/>
   </View>;
 }

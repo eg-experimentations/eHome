@@ -7,7 +7,7 @@ class EHomePanel extends HTMLElement {
       this.style.cssText="display:block;height:100vh;height:100dvh;max-height:100%";
       this.append(this.frame);
     }
-    this.frame.src="/local/ehome/index.html?history=shared&entry=overview-totals&v=solar-forecast-1";
+    this.frame.src="/local/ehome/index.html?history=shared&entry=overview-totals&v=household-overview-2";
     window.addEventListener("message",this.onMessage);
   }
   disconnectedCallback() {window.removeEventListener("message",this.onMessage);}
@@ -57,8 +57,9 @@ class EHomePanel extends HTMLElement {
       const sensor=this.hass?.states?.["sensor.perth_household_advice"];
       if (!sensor?.attributes.telemetry || ["unknown","unavailable"].includes(sensor.state))
         throw new Error("Household adviser readings are unavailable.");
-      const {telemetry,time,reason}=sensor.attributes;
-      return {power:telemetry,solarForecast:sensor.attributes.solar_forecast,updated:time || sensor.last_updated,reason,dailyTotals:this.dailyTotals()};
+      const {telemetry,time,reason,battery_limits,battery,battery_reason,aircon_status}=sensor.attributes;
+      return {limits:battery_limits,projected:battery?.projected_kwh,gridCharge:battery?.grid_kwh,
+        assessment:battery_reason,controller:aircon_status,power:telemetry,solarForecast:sensor.attributes.solar_forecast,updated:time || sensor.last_updated,reason,dailyTotals:this.dailyTotals()};
     }
     const before=this.roomState();
     if (data.action==="read") return before;

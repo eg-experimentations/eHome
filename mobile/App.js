@@ -651,7 +651,7 @@ export default function App() {
                 <ChevronDown size={14} color={C.muted} />
               </Btn>}
             </View>
-            {tab === "Overview" && (livePanel ? <HouseholdOverview Totals={EnergyTotals} openEnergy={()=>go("Energy")}/> : <>{overview()}<ControllerStatus/></>)}
+            {tab === "Overview" && (livePanel ? <HouseholdOverview openPlan={()=>go("History & plan")} split={split} Totals={EnergyTotals} openEnergy={()=>go("Energy")}/> : <>{overview()}<ControllerStatus/></>)}
             {tab === "Energy" && (shared || livePanel
               ? <SharedHistory page="Energy" liveEnergy={livePanel} Totals={EnergyTotals}/>
               : <EnergyPage now={now} DayPick={DayPick}/>)}

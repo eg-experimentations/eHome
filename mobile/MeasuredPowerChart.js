@@ -4,12 +4,12 @@ import {View,Text} from "react-native";
 import Svg,{Path,Line,Circle} from "react-native-svg";
 import {palette,powerColors} from "./palette";
 
-export function SolarChart({rows,snapshot,start}) {
+export function MeasuredPowerChart({rows,snapshot,start,field="pv"}) {
   const [width,resize]=useState(340), [selection,pick]=useState(null);
   const now=Date.now()/1000, end=start+86400;
-  const measured=rows.map(r=>({at:r.at,kw:r.power.pv})).filter(p=>
+  const measured=rows.map(r=>({at:r.at,kw:r.power[field]})).filter(p=>
     Number.isFinite(p.kw) && p.at>=start && p.at<=now && p.at<end);
-  const latest={at:Date.parse(snapshot?.updated)/1000,kw:snapshot?.power?.pv};
+  const latest={at:Date.parse(snapshot?.updated)/1000,kw:snapshot?.power?.[field]};
   if(Number.isFinite(latest.kw) && latest.at>=start && latest.at<end && latest.at<=now &&
       (!measured.length || latest.at>measured[measured.length-1].at)) measured.push(latest);
 
@@ -17,7 +17,8 @@ export function SolarChart({rows,snapshot,start}) {
   const axes=chartAxes(measured.map(p=>(p.at-start)/60),measured.map(p=>p.kw),width,142,"kW");
   const x=at=>axes.x((at-start)/60);
   const {y}=axes;
-  const color=powerColors.solar;
+  const label=field==="load"?"Household demand":"Measured solar";
+  const color=field==="load"?powerColors.home:powerColors.solar;
   const clock=at=>new Date((at+8*3600)*1000).toISOString().slice(11,16);
   const solid=measured.map((p,i)=>(i && p.at-measured[i-1].at<=360?"L":"M")+x(p.at)+" "+y(p.kw)).join(" ");
   const point=selection==null?null:
@@ -28,10 +29,10 @@ export function SolarChart({rows,snapshot,start}) {
     if(Number.isFinite(px)) pick(start+axes.minuteAt(px)*60);
   }
   return <View style={{gap:7}}>
-    <Text style={{color:palette.muted}}>Measured solar (kW)</Text>
+    <Text style={{color:palette.muted}}>{label} (kW)</Text>
     <View onLayout={e=>resize(e.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true}
       onResponderTerminationRequest={()=>false} onResponderGrant={scrub} onResponderMove={scrub} style={{touchAction:"none"}}>
-      <View pointerEvents="none"><Svg width="100%" height={168} accessibilityLabel="Measured solar generation in kilowatts">
+      <View pointerEvents="none"><Svg width="100%" height={168} accessibilityLabel={label+" in kilowatts"}>
         <ChartAxes axes={axes}/>
         {solid!=="" && <Path d={solid} fill="none" stroke={color} strokeWidth={2}/>}
         {measured.map((p,i)=> (!i || p.at-measured[i-1].at>360) && (!measured[i+1] || measured[i+1].at-p.at>360) ?

@@ -46,7 +46,7 @@ export function chartAxes(minutes, values, width, bottom, unit) {
   return {time,ticks,unit,left,right,top,bottom,x,y,minuteAt};
 }
 
-export function ChartAxes({axes}) {
+export function ChartAxes({axes,formatX=timeLabel}) {
   const {time,ticks,unit,left,right,top,bottom,x,y}=axes;
   const label={fontSize:10, fill:palette.muted};
   return <>
@@ -59,7 +59,7 @@ export function ChartAxes({axes}) {
     <Line x1={left} x2={right} y1={bottom} y2={bottom} stroke={palette.muted}/>
     {time.ticks.map(t=><React.Fragment key={t}>
       <Line x1={x(t)} x2={x(t)} y1={bottom} y2={bottom+4} stroke={palette.muted}/>
-      <Label {...label} x={x(t)} y={bottom+17} textAnchor={t===time.first?"start":t===time.last?"end":"middle"}>{timeLabel(t)}</Label>
+      <Label {...label} x={x(t)} y={bottom+17} textAnchor={t===time.first?"start":t===time.last?"end":"middle"}>{formatX(t)}</Label>
     </React.Fragment>)}
   </>;
 }
