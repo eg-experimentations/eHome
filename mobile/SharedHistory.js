@@ -16,6 +16,15 @@ const perthDay = offset=>new Date(Date.now()+OFFSET+offset*DAY).toISOString().sl
 export const sharedEnabled = Platform.OS==="web" && typeof window!=="undefined" &&
   new URLSearchParams(window.location.search).get("history")==="shared";
 
+export function NextPlannedAC({minute,detail}){
+  return <View style={{gap:6}}>
+    <Text style={{...text,fontSize:20,fontWeight:"700"}}>Next AC: <Text style={{
+      color:powerColors.charge,fontWeight:"600",fontVariant:["tabular-nums"]
+    }}>{Number.isFinite(minute)?timeLabel(Math.floor(minute))+" AWST":"—"}</Text></Text>
+    <Text style={Number.isFinite(minute)?text:muted}>{detail}</Text>
+  </View>;
+}
+
 export function SharedHistory({page,liveEnergy=false,livePlan=false,Totals}) {
   const [offset,shift]=useState(page==="ROI"?-1:0), [field,choose]=useState("Solar"), [result,setResult]=useState(null);
   const [index,pick]=useState(null), [width,resize]=useState(300);
@@ -58,12 +67,13 @@ export function SharedHistory({page,liveEnergy=false,livePlan=false,Totals}) {
       (intervals[room]??=[]).push([minute(r),minute(next),mode]);
     }
   });
-  const evaluationAge=Date.now()-Date.parse(snapshot?.updated);
+  const now=Date.now();
+  const evaluationAge=now-Date.parse(snapshot?.updated);
   const hasProjection=livePlan && offset===0 && evaluationAge>=0 && evaluationAge<600000 && Array.isArray(snapshot?.acWindows);
   const projected=[];
   if(hasProjection){
     for(const w of snapshot.acWindows){
-      const from=Math.max(Date.parse(w.start)/1000,Date.now()/1000,start);
+      const from=Math.max(Date.parse(w.start)/1000,now/1000,start);
       const to=Math.min(Date.parse(w.end)/1000,start+86400);
       if(!(to>from) || !Array.isArray(w.zones) || !w.zones.length)continue;
       const a=(from-start)/60,b=(to-start)/60;
@@ -74,6 +84,8 @@ export function SharedHistory({page,liveEnergy=false,livePlan=false,Totals}) {
       }
     }
   }
+  projected.sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
+  const next=projected.find(w=>Date.parse(w.start)>now);
   const [key,color]=fields[field];
   const values=rows.map(r=>r.power[key]).filter(Number.isFinite);
   const chartHeight=useEnergyChartHeight(160);
@@ -103,11 +115,13 @@ export function SharedHistory({page,liveEnergy=false,livePlan=false,Totals}) {
     {todayLive && field==="Solar" && <MeasuredPowerChart height={chartHeight} rows={rows} snapshot={snapshot} start={start}/>}
     {page==="History & plan" && <>
       {livePlan && offset===0 && <View style={{gap:8}}>
-        <Text style={{...text,fontWeight:"700",fontSize:18}}>Upcoming AC outlook</Text>
-        {projected.length ? projected.map((w,i)=><View key={i} style={{gap:2}}>
-          <Text style={text}>{timeLabel(Math.floor(w.a))}–{timeLabel(Math.ceil(w.b))} AWST · {w.mode==="heat"?"Heating":"Cooling"}</Text>
+        <NextPlannedAC minute={next?.a} detail={next
+          ? (next.mode==="heat"?"Heating":"Cooling")+" until "+timeLabel(Math.ceil(next.b))+" · "+next.zones.join(", ")
+          : hasProjection?"No further AC starts projected today.":snapshot?"No current AC projection from the controller.":liveError || "Reading the controller plan…"}/>
+        {projected.filter(w=>w!==next).map((w,i)=><View key={i} style={{gap:2}}>
+          <Text style={text}>{Date.parse(w.start)<=now?"Current projection · ":""}{timeLabel(Math.floor(w.a))}–{timeLabel(Math.ceil(w.b))} AWST · {w.mode==="heat"?"Heating":"Cooling"}</Text>
           <Text style={muted}>{w.zones.join(", ")}</Text>
-        </View>) : <Text style={muted}>{hasProjection?"No further AC runs projected today.":snapshot ? "No current AC projection from the controller." : liveError || "Reading the controller plan…"}</Text>}
+        </View>)}
         {projected.length>0 && <Text style={muted}>Estimated windows update as conditions change.</Text>}
       </View>}
       <Activity names={names} intervals={intervals}/>

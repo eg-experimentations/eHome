@@ -54,7 +54,7 @@ import {HouseholdOverview, DecisionCard} from "./HouseholdOverview";
 import {RoomSelection, AutomationType, TargetEditor, ScheduleEditor, HouseholdRooms, livePanel, ManualControl, RangeEditor} from "./RoomControls";
 import {RoiReport} from "./RoiReport";
 import { Activity } from "./Activity";
-import { sharedEnabled, SharedHistory } from "./SharedHistory";
+import { sharedEnabled, SharedHistory, NextPlannedAC } from "./SharedHistory";
 import { EnergyPage } from "./EnergyPage";
 import { EnergyToday, PowerScene } from "./EnergyView";
 import { House, Mark, Chart, seriesColors } from "./Visuals";
@@ -514,6 +514,8 @@ export default function App() {
             Perth time · tap a chart to inspect
           </T>
         </View>
+        {!day && <NextPlannedAC minute={planRoom && now<990 ? 990 : null} detail={planRoom && now<990
+          ? "Cooling until 17:00 · "+planRoom : "No further AC starts projected today."}/>}
         {!day && (
           <View style={card}>
             <Head title="Today's plan" />
