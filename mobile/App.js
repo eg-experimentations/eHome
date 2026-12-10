@@ -23,6 +23,10 @@ import {
   ArrowRight,
   Sun,
   BatteryCharging,
+  BatteryLow,
+  BatteryPlus,
+  LogIn,
+  LogOut,
   PlugZap,
   Clock3,
   MapPin,
@@ -212,7 +216,34 @@ function DataRow({ label, value, color = C.ink }) {
 function DemoEnergyTotals({now}) {
   const totals=React.useMemo(()=>dailyReport(0,now),[now]);
   const imported=Object.values(totals.imports).reduce((sum,value)=>sum+value,0);
-  return <EnergyTotals totals={{...totals,imported}}/>;
+  return <OverviewEnergyTotals totals={{...totals,imported}}/>;
+}
+function OverviewEnergyTotals({totals}) {
+  const rows = [
+    [["Consumed", "load", HomeIcon, powerColors.home], ["Generated", "pv", Sun, powerColors.solar]],
+    [["Discharged", "discharged", BatteryLow, powerColors.battery], ["Charged", "charged", BatteryPlus, powerColors.charge]],
+    [["Exported", "exported", LogOut, powerColors.grid], ["Imported", "imported", LogIn, powerColors.grid]],
+  ];
+  return <View style={{gap:8,marginTop:12}}>
+    <Head title="Today’s energy totals"/>
+    <View style={{backgroundColor:C.card,borderRadius:12,paddingHorizontal:14}}>
+      {rows.map(([left,right],index)=><View key={left[1]} style={{flexDirection:"row",gap:12,
+        borderTopWidth:index?1:0,borderColor:C.line,paddingVertical:12}}>
+        {[left,right].map(([label,key,Icon,color])=><View key={key} style={{flex:1,minWidth:0,
+          flexDirection:"row",alignItems:"center",gap:8}}>
+          <Icon size={20} color={color} aria-hidden/>
+          <View style={{flex:1,gap:2}}>
+            <T size={13} color={C.muted}>{label}</T>
+            <T size={19} bold style={{fontVariant:["tabular-nums"]}}>
+              {Number.isFinite(totals?.[key])
+                ? <>{Number(totals[key].toFixed(2))} <T size={13} color={C.muted}>kWh</T></>
+                : "—"}
+            </T>
+          </View>
+        </View>)}
+      </View>)}
+    </View>
+  </View>;
 }
 function EnergyTotals({totals={}}) {
   const columns=[
@@ -423,6 +454,7 @@ export default function App() {
             <T size={26} bold color={powerColors.charge}>{power.soc}% <T size={14} color={C.muted}>· {(power.soc*.12).toFixed(1)} of 12 kWh</T></T>
             <DataRow label="Backup reserve" value="1.5 kWh"/><DataRow label="15:00 projection" value="96%"/>
             </View>
+            <DemoEnergyTotals now={now}/>
           </View>
           <View style={{flex:split?1:undefined,gap:8}}>
             <Head title="Energy today" link="Energy" onPress={()=>go("Energy")}/>
@@ -430,7 +462,6 @@ export default function App() {
           </View>
         </View>
         <DecisionCard status={clock(next)} reason={target} openPlan={()=>go("History & plan")}/>
-        <DemoEnergyTotals now={now}/>
       </>
     );
   }
@@ -602,7 +633,7 @@ export default function App() {
                 <ChevronDown size={14} color={C.muted} />
               </Btn>}
             </View>
-            {tab === "Overview" && (livePanel ? <HouseholdOverview openPlan={()=>go("History & plan")} split={split} Totals={EnergyTotals} openEnergy={()=>go("Energy")}/> : <>{overview()}<ControllerStatus/></>)}
+            {tab === "Overview" && (livePanel ? <HouseholdOverview openPlan={()=>go("History & plan")} split={split} Totals={OverviewEnergyTotals} openEnergy={()=>go("Energy")}/> : <>{overview()}<ControllerStatus/></>)}
             {tab === "Energy" && (shared || livePanel
               ? <SharedHistory page="Energy" liveEnergy={livePanel} Totals={EnergyTotals}/>
               : <EnergyPage now={now} DayPick={DayPick}/>)}

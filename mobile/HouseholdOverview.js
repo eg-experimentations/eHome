@@ -99,6 +99,7 @@ export function HouseholdOverview({openEnergy,openPlan,split,Totals}) {
           {Number.isFinite(snapshot.peakEnd) && <Text style={body}>Expected at peak end · {kwh(snapshot.peakEnd)} · excludes proposed grid charging</Text>}
           {snapshot.assessment && <Text style={muted}>{snapshot.assessment}</Text>}
         </View>
+        <Totals totals={snapshot.dailyTotals}/>
       </View>
       <View style={{flex:split?1:undefined,gap:8}}>
         <Text style={heading}>Energy today</Text>
@@ -109,6 +110,5 @@ export function HouseholdOverview({openEnergy,openPlan,split,Totals}) {
       </View>
     </View>
     <DecisionCard status={snapshot.controller || "Status unavailable"} reason={reason} charge={snapshot.gridCharge} openPlan={openPlan}/>
-    <Totals totals={snapshot.dailyTotals}/>
   </View>;
 }
