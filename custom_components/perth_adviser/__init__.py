@@ -436,7 +436,7 @@ async def async_setup(hass, config):
                 hass.bus.async_fire("ehome_household_observation", {
                     "at": at,
                     "power": {key:s.get(key) for key in ("pv","load","grid","battery","soc","ev")},
-                    "rooms": zones, "incidents": problems,
+                    "rooms": zones, "incidents": problems, "airconBudget": d.get("aircon_budget"),
                     "temperatures": {name:room["temp"] for name,room in s["rooms"].items()},
                     "tariff": {"critical_peak_events": event_rates, "plan":c["plan"], **rates, **{key:c[key] for key in ("feed","cheap_start","peak_start","peak_end")}}
                 })

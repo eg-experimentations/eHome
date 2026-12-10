@@ -53,7 +53,7 @@ import {roomStatus} from "./roomStatus.mjs";
 import {RoomRow, RoomHint, AutomationType, TargetEditor, ScheduleEditor, HouseholdRooms, livePanel, ManualControl, RangeEditor} from "./RoomControls";
 import {RoiReport} from "./RoiReport";
 import { Activity } from "./Activity";
-import { sharedEnabled, SharedHistory, NextPlannedAC } from "./SharedHistory";
+import { sharedEnabled, SharedHistory, NextPlannedAC, AirconUsage } from "./SharedHistory";
 import { EnergyPage } from "./EnergyPage";
 import { EnergyToday, PowerScene } from "./EnergyView";
 import { House, Mark, Chart, seriesColors } from "./Visuals";
@@ -457,6 +457,13 @@ export default function App() {
     }));
   }
   function history() {
+    const intervals=activityIntervals();
+    const runs=Object.values(intervals).flat().filter(([, ,mode])=>mode==="cool" || mode==="heat").sort((a,b)=>a[0]-b[0]);
+    let usedMinutes=0,lastEnd=0;
+    for(const [start,end] of runs){
+      usedMinutes+=Math.max(0,end-Math.max(start,lastEnd));
+      lastEnd=Math.max(lastEnd,end);
+    }
     const point = cursor==null ? null : sample(cursor, day);
     return (
       <>
@@ -468,6 +475,7 @@ export default function App() {
         </View>
         {!day && <NextPlannedAC activity={manualMode==="cool"?"cooling":manualMode==="heat"?"heating":null} minute={planRoom && now<990 ? 990 : null} detail={planRoom && now<990
           ? "Cooling until 17:00 · "+planRoom : "No further AC starts projected today."}/>}
+        <AirconUsage usedMinutes={usedMinutes} limitHours={7}/>
         {!day && (
           <View style={card}>
             <Head title="Today's plan" />
@@ -542,7 +550,7 @@ export default function App() {
           Solid lines show observations. Dashed lines show forecasts. Amber
           shading marks the 15:00–21:00 peak.
         </T>
-        <Activity key={day} names={rooms.map(r=>r[0])} intervals={activityIntervals()}/>
+        <Activity key={day} names={rooms.map(r=>r[0])} intervals={intervals}/>
       </>
     );
   }

@@ -37,6 +37,28 @@ export function NextPlannedAC({minute,detail,activity}){
   </View>;
 }
 
+function duration(minutes){
+  const rounded=Math.round(minutes), hours=Math.floor(rounded/60), rest=rounded%60;
+  return hours ? hours+" h"+(rest?" "+rest+" min":"") : rest+" min";
+}
+
+export function AirconUsage({usedMinutes,limitHours}){
+  const available=Number.isFinite(usedMinutes) && usedMinutes>=0 && Number.isFinite(limitHours) && limitHours>=0;
+  const limit=limitHours*60;
+  const color=available && usedMinutes>=limit ? palette.amber : powerColors.charge;
+  return <View style={{backgroundColor:palette.surface,borderWidth:1,borderColor:palette.line,borderRadius:12,padding:14,gap:10}}>
+    <View style={{flexDirection:"row",alignItems:"baseline",justifyContent:"space-between",flexWrap:"wrap",gap:8}}>
+      <Text style={{...text,fontSize:18,fontWeight:"700"}}>Aircon usage</Text>
+      {available && <Text style={{...text,fontWeight:"600",fontVariant:["tabular-nums"]}}>
+        <Text style={{color}}>{duration(usedMinutes)}</Text> / {duration(limit)}
+      </Text>}
+    </View>
+    {available ? <View style={{height:6,borderRadius:3,overflow:"hidden",backgroundColor:palette.line}}>
+      <View style={{height:"100%",width:(limit>0?Math.min(100,100*usedMinutes/limit):0)+"%",backgroundColor:color}}/>
+    </View> : <Text style={muted}>No runtime budget recorded for this day.</Text>}
+  </View>;
+}
+
 export function SharedHistory({page,liveEnergy=false,livePlan=false}) {
   const [offset,shift]=useState(page==="ROI"?-1:0), [field,choose]=useState("Solar"), [result,setResult]=useState(null);
   const [selectedAt,pick]=useState(null), [width,resize]=useState(300);
@@ -85,6 +107,8 @@ export function SharedHistory({page,liveEnergy=false,livePlan=false}) {
     accessibilityRole="button" accessibilityState={{disabled,selected}} disabled={disabled} onPress={action} style={{paddingVertical:9,paddingHorizontal:5,borderBottomWidth:selected?2:0,borderColor:color}}>
     <Text style={{color,opacity:disabled ? 0.45 : 1}}>{label}</Text></Pressable>;
   const rows=report?.samples||[];
+  const archivedBudget=rows.findLast(r=>r.airconBudget?.date===day)?.airconBudget;
+  const runtimeBudget=snapshot?.airconBudget?.date===day ? snapshot.airconBudget : archivedBudget;
   const start=Date.parse(day+"T00:00:00+08:00")/1000;
   const minute=r=>(r.at-start)/60;
   const time=r=>new Date(r.at*1000+OFFSET).toISOString().slice(11,16);
@@ -166,6 +190,7 @@ export function SharedHistory({page,liveEnergy=false,livePlan=false}) {
         </View>)}
         {projected.length>0 && <Text style={muted}>Estimated windows update as conditions change.</Text>}
       </View>}
+      <AirconUsage usedMinutes={runtimeBudget?.used_minutes} limitHours={runtimeBudget?.limit_hours}/>
       <Activity key={day} names={names} intervals={intervals}/>
     </>}
     {!report?<Text style={muted}>{result?.day===day && result.error?"Shared history unavailable. Check the household connection.":"Loading shared history…"}</Text>
