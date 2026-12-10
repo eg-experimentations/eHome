@@ -2,7 +2,7 @@
 from datetime import timedelta
 
 from .feedback import group_recovery
-from .engine import number, occupied, period
+from .engine import cycle_fits_schedule, number, occupied, period
 
 
 def allocate(now, snapshot, config, ledger, demands, zones):
@@ -58,7 +58,7 @@ def allocate(now, snapshot, config, ledger, demands, zones):
                 forecast_hours=sum(1 for i in range(len(needs)) if
                                    number(hourly.get((hour+timedelta(hours=i)).isoformat(), {}).get("out")) is not None))
 
-def compare_choices(now, snapshot, config, ledger, mode, zones, age, recovery, verified_soc):
+def compare_choices(now, snapshot, config, ledger, mode, zones, age, recovery, verified_soc, elapsed, shadow):
     """Compare a run and a pause under the same daily budget through Perth midnight."""
     if age is None or not 0 <= age <= config["forecast_minutes"]:
         return None
@@ -70,7 +70,8 @@ def compare_choices(now, snapshot, config, ledger, mode, zones, age, recovery, v
     provisional=False
     at = now
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
-    first_end = min(midnight, now + timedelta(minutes=max(5, config["min_on"], config["min_off"])))
+    # Compare a start against waiting one review. Subsequent transitions obey dwell.
+    first_end = min(midnight, now + timedelta(minutes=5))
     while at < midnight:
         hour = at.replace(minute=0,second=0,microsecond=0)
         w = hours.get(hour.isoformat(), {})
@@ -99,8 +100,9 @@ def compare_choices(now, snapshot, config, ledger, mode, zones, age, recovery, v
         comfort = cost = 0.
         starts = 0
         risk = {}
-        previous=snapshot["mode"]
-        previous_zones=set()
+        previous=shadow["mode"]
+        previous_zones=list(shadow["zones"])
+        switched=now-timedelta(minutes=elapsed)
         for at,dt,out,pv,present,rate in rows:
             active=[]
             operating="off"
@@ -122,9 +124,20 @@ def compare_choices(now, snapshot, config, ledger, mode, zones, age, recovery, v
                 if calls:
                     operating=max(calls)[3]
                     active=[n for _,_,n,m in calls if m==operating]
-            denied = set(active) if left+1e-8 < dt else set()
-            if left+1e-8 < dt:
+            if operating != previous:
+                minimum=config["min_off"] if previous=="off" else config["min_on"]
+                if at < switched+timedelta(minutes=minimum):
+                    operating=previous
+                    active=[n for n in previous_zones if n in present]
+                elif previous!="off" and operating!="off":
+                    active=[]
+            if active and previous=="off" and not cycle_fits_schedule(at,active,config):
                 active=[]
+            required=max(dt,config["min_on"]/60) if previous=="off" else dt
+            denied=set(active) if left+1e-8 < required else set()
+            if denied:
+                active=[]
+            if not active:
                 operating="off"
             if active:
                 end=(at+timedelta(hours=dt)).isoformat()
@@ -136,7 +149,9 @@ def compare_choices(now, snapshot, config, ledger, mode, zones, age, recovery, v
                 left-=dt
                 if previous=="off":
                     starts+=1
-            previous_zones=set(active)
+            if operating != previous:
+                switched=at
+            previous_zones=list(active)
             previous=operating
             rate_c = group_recovery(config.get("_feedback", {}), active, operating, recovery)
             duty=thermostat_duty(temps,active,operating,config["rooms"],leak,out,dt,rate_c)
@@ -181,14 +196,14 @@ def preferred(candidates):
     return min(close, key=lambda p: (p["cost"], p["starts"], p["comfort"]))
 
 
-def choose(t, s, c, demands, desired, age, recovery, soc, elapsed):
+def choose(t, s, c, demands, desired, age, recovery, soc, elapsed, shadow):
     mode, zones = desired["mode"], desired["zones"]
     actual = s["mode"]
     daily=allocate(t,dict(s,runtime_forecast_age=age),c,s["runtime_ledger"],demands,zones)
     daily["method"]="hourly allocation"
     required=c["min_on"] if actual=="off" else min(5,c["min_on"])
     daily["deferred"]=mode in ("heat","cool") and daily["hourly_allowance_minutes"]<required
-    choices=compare_choices(t,s,c,s["runtime_ledger"],mode,zones,age,recovery,soc)
+    choices=compare_choices(t,s,c,s["runtime_ledger"],mode,zones,age,recovery,soc,elapsed,shadow)
     if choices and mode in ("heat","cool"):
         daily["method"]="forecast comparison"
         run, pause = choices

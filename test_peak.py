@@ -59,23 +59,24 @@ class PeakPacing(unittest.TestCase):
         self.assertIsNone(decide(s,m,C|{"plan":"A1"})["peak_pacing"])
 
     def test_storage_and_temperature_after_first_two_hours(self):
-        results=[]
-        for enabled in (False,True):
-            s,m=self.setup_case(temp=25.3,out=28,soc=32)
-            c=C|{"base_kw":[.5]*24,"pacing":{"enabled":enabled}}
-            energy,temp,degree_hours=3.84,25.3,0.
-            for i in range(8):
-                s.update(time=(T.replace(hour=15)+timedelta(minutes=15*i)).isoformat(),
-                         soc=100*energy/c["capacity"])
-                s["rooms"]["Living"]["temp"]=temp
-                decide(s,m,c)
-                on=m.get("shadow",{}).get("mode")=="cool"
-                energy,*_=sim.flow(energy,0,.5+2*on,.25,0,c)
-                temp+=.25*(.09*(28-temp)-2.6*on)
-                degree_hours+=.25*max(0,temp-25)
-            results.append((energy,degree_hours))
-        self.assertGreater(results[1][0]-results[0][0],.5)
-        self.assertLess(results[1][1],.15)
+        for min_on, minimum_saving in ((15,.5),(30,.2)):
+            results=[]
+            for enabled in (False,True):
+                s,m=self.setup_case(temp=25.3,out=28,soc=32)
+                c=C|{"min_on":min_on,"base_kw":[.5]*24,"pacing":{"enabled":enabled}}
+                energy,temp,degree_hours=3.84,25.3,0.
+                for i in range(8):
+                    s.update(time=(T.replace(hour=15)+timedelta(minutes=15*i)).isoformat(),
+                             soc=100*energy/c["capacity"])
+                    s["rooms"]["Living"]["temp"]=temp
+                    decide(s,m,c)
+                    on=m.get("shadow",{}).get("mode")=="cool"
+                    energy,*_=sim.flow(energy,0,.5+2*on,.25,0,c)
+                    temp+=.25*(.09*(28-temp)-2.6*on)
+                    degree_hours+=.25*max(0,temp-25)
+                results.append((energy,degree_hours))
+            self.assertGreater(results[1][0]-results[0][0],minimum_saving)
+            self.assertLess(results[1][1],.15)
 
     def test_meter_gaps_duplicates_and_missing_values(self):
         header="Date,Time,ANYTIME (KWH),Solar export (Units)\n"

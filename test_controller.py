@@ -115,7 +115,7 @@ class Acceptance(unittest.TestCase):
         s,m=scene(17),{}
         decide(s,m)
         s["rooms"]["Living"]["temp"]=28
-        for minute,want in ((1,None),(15,"off"),(16,None),(30,"cool")):
+        for minute,want in ((1,None),(15,None),(29,None),(30,"off"),(45,None),(59,None),(60,"cool")):
             s["time"]=(T+timedelta(minutes=minute)).isoformat()
             action=decide(s,m)["action"]
             self.assertEqual(action and action["mode"],want)

@@ -24,6 +24,9 @@ def choose(t, s, c, demands, wanted, soc, recovery, anchor, rows, dispatch, occu
         discomfort=imports=early_deficit=0.
         first_miss=0.
         quarter=t.replace(minute=t.minute//15*15,second=0,microsecond=0)+timedelta(minutes=15)
+        commitment=quarter
+        if first_run and s.get("mode")=="off":
+            commitment=max(quarter,t+timedelta(minutes=c["min_on"]))
         previous={}
         for at,dt,pv,base,out in schedule:
             active=[]
@@ -33,7 +36,7 @@ def choose(t, s, c, demands, wanted, soc, recovery, anchor, rows, dispatch, occu
                 if occupied(r,at,present):
                     call=room_call(temp,temp,r["band"],r["targets"],previous.get(n,"off"))
                     active.append((r["priority"],n,{"heat":1,"cool":-1,"off":0}[call]))
-            if at<quarter:
+            if at<commitment:
                 zones=[n for _,n,_ in active if n in wanted["zones"]] if first_run else []
                 sign=direction
             else:

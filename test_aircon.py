@@ -76,7 +76,10 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         await self.tick(5)
         self.assertEqual(len(self.calls), 3)
         self.states["climate.living"].attributes["current_temperature"] = 22
-        await self.tick(15)
+        await self.tick(20)
+        self.assertTrue(self.decision()["aircon_owned"])
+        self.assertEqual(self.decision()["reason"], "minimum equipment interval")
+        await self.tick(5)
         self.assertEqual(self.states["climate.main"].state, "off")
         self.assertFalse(self.decision()["aircon_owned"])
 
@@ -184,7 +187,10 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.decision()["aircon_owned"])
         self.assertEqual(self.decision()["demand"]["Living"]["cool_target"], 25)
         self.states["climate.living"].attributes["current_temperature"] = 24.5
-        await self.tick(15)
+        await self.tick(20)
+        self.assertTrue(self.decision()["aircon_owned"])
+        self.assertEqual(self.decision()["reason"], "minimum equipment interval")
+        await self.tick(5)
         self.assertEqual(self.states["climate.main"].state, "off")
         self.assertEqual(self.decision()["aircon_status"], "confirmed")
 
@@ -257,8 +263,8 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.states["climate.bedroom"].state, "off")
         self.states["climate.bedroom"].attributes["current_temperature"] = 16
         self.states["climate.living"].attributes["current_temperature"] = 22
-        await self.tick(20)
-        await self.tick(12 * 60 - 20)
+        await self.tick(30)
+        await self.tick(12 * 60 - 30)
         self.assertIn(("turn_on","climate.bedroom"), self.calls)
 
     async def test_manual_zone_closure_holds_commands_but_preserves_eligibility(self):
@@ -313,18 +319,18 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
             state.last_updated=self.now
         loop=asyncio.get_running_loop()
         self.store.async_load.return_value={"aircon_runtime":{
-            "date":self.now.date().isoformat(),"seconds":(420-17)*60,
+            "date":self.now.date().isoformat(),"seconds":(420-32)*60,
             "at":self.now.timestamp(),"running":False}}
         with patch.object(loop,"call_later",wraps=loop.call_later) as later:
             await async_setup(self.hass,{})
-            callback=next(call.args[1] for call in later.call_args_list if call.args[0]==17*60)
-        self.now+=timedelta(minutes=17)
+            callback=next(call.args[1] for call in later.call_args_list if call.args[0]==32*60)
+        self.now+=timedelta(minutes=32)
         self.clock.now.return_value=self.now
         await callback()
         self.assertEqual(self.states["climate.main"].state,"off")
         self.assertEqual(self.hass.bus.async_fire.call_args.args[0],"perth_aircon_budget_stop")
         self.store.async_load.return_value={"aircon_runtime":{
-            "date":self.now.date().isoformat(),"seconds":410*60,
+            "date":self.now.date().isoformat(),"seconds":391*60,
             "at":self.now.timestamp(),"running":False}}
         await async_setup(self.hass,{})
         self.assertEqual(self.decision()["reason"],"daily budget below minimum cycle")

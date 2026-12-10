@@ -8,7 +8,7 @@ from test_controller import C, T, scene
 
 class DayPlan(TestCase):
     def test_keep_time_for_bedroom_and_release_it_at_night(self):
-        budget={"seconds":400*60,"hour_seconds":0}
+        budget={"seconds":385*60,"hour_seconds":0}
         s=scene(17)
         s["runtime_ledger"]=budget
         d=evaluate(s,C,{})
@@ -44,15 +44,24 @@ class DayPlan(TestCase):
         s=scene(32)
         s["rooms"]["Living"].update(setpoint=23.3, minimum=16,maximum=30,step=.5)
         s["runtime_ledger"]={"seconds":0,"hour_seconds":0}
-        c=dict(C,rooms={"Living":dict(C["rooms"]["Living"],windows=[[540,563]])})
+        c=dict(C,rooms={"Living":dict(C["rooms"]["Living"],windows=[[540,578]])})
         for row in s["forecast"]["hours"].values():
             row.update(out=39,pv=4)
         decision=evaluate(s,c,{})
         windows=decision["daily_runtime_plan"]["projected_windows"]
         self.assertTrue(windows)
-        self.assertEqual(windows[-1]["end"],T.replace(minute=23).isoformat())
+        self.assertEqual(windows[-1]["end"],T.replace(minute=38).isoformat())
         self.assertEqual(windows[0]["targets_c"],{"Living":23.5})
         self.assertEqual(decision["demand"]["Living"]["cool_target"],23.5)
+
+    def test_no_start_with_only_29_scheduled_minutes(self):
+        s=scene(32)
+        s["runtime_ledger"]={"seconds":0,"hour_seconds":0}
+        c=dict(C,rooms={"Living":dict(C["rooms"]["Living"],windows=[[540,569]])})
+        d=evaluate(s,c,{})
+        self.assertIsNone(d["action"])
+        self.assertEqual(d["reason"],"scheduled time below minimum cycle")
+        self.assertEqual(d["daily_runtime_plan"]["projected_windows"],[])
 
     def test_hourly_spending_survives_restart_and_rolls_over(self):
         state={}

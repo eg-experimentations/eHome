@@ -133,6 +133,18 @@ def schedule_boundary(at, end, rooms):
     return end
 
 
+def cycle_fits_schedule(at, names, config):
+    """At least one requested zone must be scheduled throughout a new run."""
+    end = at + timedelta(minutes=config["min_on"])
+    rooms = {name:config["rooms"][name] for name in names}
+    while at < end:
+        if not any(occupied(room, at) for room in rooms.values()):
+            return False
+        midnight = at.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+        at = schedule_boundary(at, min(end, midnight), rooms)
+    return True
+
+
 def flow(e, pv, load, hours, ask, c):
     surplus = max(0, pv-load) * hours
     deficit = max(0, load-pv) * hours
@@ -471,6 +483,9 @@ def evaluate(s, c, memory):
     if zones and s.get("myzone_capable"):
         main = c.get("main_zone")
         ref = main if main in zones else zones[0]
+    short_schedule = shadow["mode"] == "off" and bool(zones) and not cycle_fits_schedule(t,zones,c)
+    if short_schedule:
+        mode, zones, ref = "off", [], None
     desired = dict(mode=mode,zones=zones,reference=ref)
     conflict = len({m for _,_,m in ranked})>1
     review_due = sec >= memory.get("review_at", float("inf"))
@@ -487,7 +502,7 @@ def evaluate(s, c, memory):
         idle_reason = "room setpoint limits further conditioning"
     else:
         idle_reason = "within comfort band"
-    reason = idle_reason
+    reason = "scheduled time below minimum cycle" if short_schedule else idle_reason
     locked = (sec < memory.get("override_until",0) or s.get("manual") or s.get("timer")
               or actual is None or (actual!="off" and not s.get("sim_owned")))
     thermostat_request = desired
@@ -523,7 +538,7 @@ def evaluate(s, c, memory):
     daily=None
     if "runtime_ledger" in s and not locked:
         from .day_plan import choose
-        daily=choose(t,s,c,demands,thermostat_request,age,recovery,soc if soc_status=="verified" else None,elapsed)
+        daily=choose(t,s,c,demands,thermostat_request,age,recovery,soc if soc_status=="verified" else None,elapsed,shadow)
         if "projected_windows" in daily:
             pace = None  # The full-day comparison includes peak prices and battery flows.
             desired = thermostat_request
