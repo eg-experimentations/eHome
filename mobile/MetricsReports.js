@@ -1,3 +1,4 @@
+import {useChartDismiss} from "./useChartDismiss";
 import React,{useEffect,useMemo,useState} from "react";
 import {readHouseholdHistory} from "./householdHistory";
 import {demoCost,demoYear,demoToday,shiftDay} from "./reportDemo";
@@ -33,6 +34,7 @@ function Nav({label,prev,next}){
 function Breakdown({periods:recorded,total}){
   const periods = {"Critical Peak":{cost:0,kwh:0}, ...recorded};
   const [focus,setFocus]=useState(null);
+  const plotRef=useChartDismiss(focus!=null,setFocus);
   let angle=0;
   const slices=Object.keys(colors).filter(b=>periods[b]).map(b=>{
     const share=total?periods[b].cost/total:0;
@@ -44,7 +46,7 @@ function Breakdown({periods:recorded,total}){
     setFocus(slices.find(s=>angle<s.from+s.share)?.b);
   };
   const current=slices.find(s=>s.b===focus);
-  return <section><h3>Import cost by tariff</h3><div className="breakdown">
+  return <section><h3>Import cost by tariff</h3><div className="breakdown" ref={plotRef}>
     <svg className="donut" width="104" height="104" viewBox="0 0 100 100" aria-label="Share of import cost by tariff"
       onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);inspect(e);}} onPointerMove={e=>{if(e.buttons)inspect(e);}}>
       <circle cx="50" cy="50" r="40" fill="none" stroke="#403a34" strokeWidth="11"/>
@@ -81,7 +83,9 @@ function Daily({day,setDay,today,shared,now}){
     {expensive&&<p className="note">The largest interval charge was {money(expensive.delta)} from {time(expensive.start)} to {time(expensive.end)}, at {(expensive.rate*100).toFixed(1)}¢/kWh.</p>}</section></>:<p className="note">Interval detail is unavailable for this report.</p>}</>}</>;
 }
 function Trends({today,shared,now,open}){
-  const [year,setYear]=useState(Number(today.slice(0,4))),[room,setRoom]=useState('All rooms'),[index,setIndex]=useState(null);
+  const [month,setMonth]=useState(today.slice(0,7));
+  const year=Number(month.slice(0,4));
+  const [room,setRoom]=useState('All rooms'),[index,setIndex]=useState(null);
   const first=year+'-01-01', end=year+'-12-31';
   const count=Math.round((Date.parse(end)-Date.parse(first))/86400000);
   const {data,error}=useReport(first,true,shared,now);
@@ -99,27 +103,43 @@ function Trends({today,shared,now,open}){
     });
     return {rows,names:[...names].sort()};
   },[data,first,room]);
-  const selected=rows[index],ticks=[0,3,6,9,11].map(m=>[Math.round((Date.UTC(year,m,m===11?31:1)-Date.parse(first))/86400000),['Jan','Apr','Jul','Oct','Dec'][[0,3,6,9,11].indexOf(m)]]);
-  const changeYear=v=>{setYear(v);setIndex(null);};
-  const annual={maxX:count,ticks,selected:index,onSelect:setIndex};
-  const points=(key,coverage)=>rows.map((r,x)=>({x,y:r[key],partial:r[coverage]<1439||r.day===today}));
+  const monthRows=rows.filter(r=>r.day.startsWith(month));
+  const selected=monthRows[index];
+  const monthLabel=new Intl.DateTimeFormat('en-AU',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01'));
+  function moveMonth(offset){
+    const newMonth=new Date(Date.UTC(year,Number(month.slice(5))-1+offset,1));
+    setMonth(newMonth.toISOString().slice(0,7));
+    setIndex(null);
+  }
+  const monthly={maxX:monthRows.length-1,ticks:[1,8,15,22,monthRows.length].map(d=>[d-1,String(d)]),selected:index,onSelect:setIndex};
+  const ticks=[0,3,6,9,11].map(m=>[Math.round((Date.UTC(year,m,m===11?31:1)-Date.parse(first))/86400000),['Jan','Apr','Jul','Oct','Dec'][[0,3,6,9,11].indexOf(m)]]);
+  const annual={maxX:count,ticks};
+  const points=(days,key,coverage)=>days.map((r,x)=>({x,y:r[key],partial:r[coverage]<1439||r.day===today}));
   const rolling=rows.map((_,x)=>{
     const week=rows.slice(Math.max(0,x-6),x+1);
     return {x,y:week.length===7&&week.every(r=>r.covered>=1439&&r.day<today)?week.reduce((s,r)=>s+r.net,0)/7:null};
   });
-  const latest=rows.findLast(r=>Number.isFinite(r.net));
-  return <><h2>Trends</h2><Nav label={year} prev={()=>changeYear(year-1)} next={year<Number(today.slice(0,4))?()=>changeYear(year+1):null}/>
+  const monthStart=rows.indexOf(monthRows[0]);
+  const monthlyMean=rolling.slice(monthStart,monthStart+monthRows.length).map((p,x)=>({...p,x}));
+  const latest=monthRows.findLast(r=>Number.isFinite(r.net));
+  return <><h2>Trends</h2><Nav label={monthLabel} prev={()=>moveMonth(-1)} next={month<today.slice(0,7)?()=>moveMonth(1):null}/>
     {!data?<p>{error?'Household history unavailable.':'Loading daily summaries…'}</p>:<>
     <section><header><h3>Daily expenditure</h3><small>AUD / day</small></header>
     {latest&&<p className="note">{money(latest.net)} · {dateText(latest.day)}{latest.covered<1439?' · partial day':''}</p>}
-    <ReportPlot {...annual} name="Daily expenditure" unit="AUD" includeZero series={[{color:'#efbe69',points:points('net','covered')},{color:'#92bbd4',dash:'4 3',points:rolling}]}
+    <ReportPlot {...monthly} name="Daily expenditure" unit="AUD" includeZero series={[{color:'#efbe69',points:points(monthRows,'net','covered')},{color:'#92bbd4',dash:'4 3',points:monthlyMean}]}
       tip={selected&&<><strong>{dateText(selected.day)}</strong><span>{selected.net===null?'No recorded cost':money(selected.net)+' · '+(selected.covered/60).toFixed(1)+' h covered'}</span>{selected.day<=today&&<button onClick={()=>open(selected.day)}>View daily cost →</button>}</>}/>
     <div className="legend"><span><i style={{background:'#efbe69'}}/>Daily cost</span><span><i style={{background:'#92bbd4'}}/>7-day mean</span><span>○ Partial day</span></div></section>
     <section><header><h3>Room temperature</h3><select aria-label="Temperature room" value={room} onChange={e=>setRoom(e.target.value)}>{['All rooms',...new Set([...names,...(room==='All rooms'?[]:[room])])].map(n=><option key={n}>{n}</option>)}</select></header>
     <small>Daily average · {room==='All rooms'?'all reporting rooms':room}</small>
-    <ReportPlot {...annual} name="Daily room temperature" unit="°C" series={[{color:'#75c8b9',points:points('temp','minutes')}]}
+    <ReportPlot {...monthly} name="Daily room temperature" unit="°C" series={[{color:'#75c8b9',points:points(monthRows,'temp','minutes')}]}
       tip={selected&&<><strong>{dateText(selected.day)}</strong><span>{selected.temp===null?'No recorded temperature':selected.temp.toFixed(1)+' °C · '+selected.rooms+' room'+(selected.rooms===1?'':'s')}</span>{selected.rooms>0&&<span>{(selected.minutes/60).toFixed(1)} h minimum room coverage</span>}</>}/>
-    {names.length?<p className="note">Each room’s average is weighted by recorded time. All rooms gives each reporting room equal weight.</p>:<p className="note">Room temperature history will appear as readings are recorded.</p>}</section></>}</>;
+    {names.length?<p className="note">Each room’s average is weighted by recorded time. All rooms gives each reporting room equal weight.</p>:<p className="note">Room temperature history will appear as readings are recorded.</p>}</section>
+    <section><header><h2>Year overview</h2><small>{year}</small></header></section>
+    <h3>Daily expenditure</h3>
+    <ReportPlot {...annual} name={year+' daily expenditure'} unit="AUD" includeZero series={[{color:'#efbe69',points:points(rows,'net','covered')},{color:'#92bbd4',dash:'4 3',points:rolling}]}/>
+    <section><h3>Room temperature</h3><small>Daily average · {room}</small>
+    <ReportPlot {...annual} name={year+' daily room temperature'} unit="°C" series={[{color:'#75c8b9',points:points(rows,'temp','minutes')}]}/>
+    </section></>}</>;
 }
 export function MetricsReports({page,shared,now}){
   const today=shared?new Date(Date.now()+8*3600000).toISOString().slice(0,10):demoToday;

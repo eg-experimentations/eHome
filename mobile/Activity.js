@@ -1,3 +1,4 @@
+import {useChartDismiss} from "./useChartDismiss";
 import {timeRange,timeLabel} from "./ChartAxes";
 import React, {useState} from "react";
 import {Pressable, Text, View} from "react-native";
@@ -20,6 +21,7 @@ export function Activity({names, intervals}) {
   const Arrow = open ? ChevronUp : ChevronDown;
   const visible = current ? [current] : names;
   const [cursor,setCursor]=useState(null);
+  const plotRef=useChartDismiss(cursor!=null,setCursor);
   const [width,resize]=useState(300);
   const {first,last,ticks}=timeRange([0,1440],width);
   const position=t=>100*(t-first)/(last-first)+"%";
@@ -63,7 +65,7 @@ export function Activity({names, intervals}) {
         </Pressable>)}
       </View>}
     </View>
-    <View>
+    <View ref={plotRef}>
       <View style={{...row,marginBottom:5}}>
         <Text style={{...labelStyle,width:labelWidth}}>Room</Text>
         <View onLayout={e=>resize(e.nativeEvent.layout.width)} style={{flex:1}}>

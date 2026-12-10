@@ -1,3 +1,4 @@
+import {useChartDismiss} from "./useChartDismiss";
 import {EnergyTooltip,energyPointAt} from "./EnergyTooltip";
 import {readHouseholdHistory} from "./householdHistory";
 import {chartAxes,ChartAxes,useEnergyChartHeight,timeLabel} from "./ChartAxes";
@@ -39,6 +40,7 @@ export function NextPlannedAC({minute,detail,activity}){
 export function SharedHistory({page,liveEnergy=false,livePlan=false}) {
   const [offset,shift]=useState(page==="ROI"?-1:0), [field,choose]=useState("Solar"), [result,setResult]=useState(null);
   const [selectedAt,pick]=useState(null), [width,resize]=useState(300);
+  const plotRef=useChartDismiss(selectedAt!=null,pick);
   const day=perthDay(offset);
   const [recorded,setRecorded]=useState(null);
   useEffect(()=>{
@@ -175,7 +177,7 @@ export function SharedHistory({page,liveEnergy=false,livePlan=false}) {
       <Text style={muted}>Estimated from {Math.round(report.cost.coveredMinutes)} observed minutes. Excludes supply charges and gaps.</Text></>
     :page==="History & plan"?null
     :todayLive && field==="Solar"?null:<>
-      <View onLayout={e=>resize(e.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true} onResponderTerminationRequest={()=>false} onResponderGrant={scrub} onResponderMove={scrub} style={{touchAction:"none"}}>
+      <View ref={plotRef} onLayout={e=>resize(e.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true} onResponderTerminationRequest={()=>false} onResponderGrant={scrub} onResponderMove={scrub} style={{touchAction:"none"}}>
         <View pointerEvents="none"><Svg width="100%" height={chartHeight}><ChartAxes axes={axes}/><Path d={path} fill="none" stroke={color} strokeWidth={2}/>
           {cursor!=null && <React.Fragment>
             <Line x1={cursor} x2={cursor} y1={6} y2={axes.bottom} stroke={palette.limestone} strokeWidth={1.5}/>

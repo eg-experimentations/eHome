@@ -1,3 +1,4 @@
+import {useChartDismiss} from "./useChartDismiss";
 import React,{useState} from "react";
 import {Text,View} from "react-native";
 import Svg,{Circle,Path,Line} from "react-native-svg";
@@ -79,6 +80,7 @@ const series=[
 
 function ReturnTrend(){
   const [width,resize]=useState(340),[selection,pick]=useState(null);
+  const plotRef=useChartDismiss(selection!=null,pick);
   const periods=Array.from({length:12},(_,i)=>{
     const m=months[(i+3)%12];
     return {label:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][m.month-1],previous:m.previous,current:m.controller};
@@ -104,14 +106,14 @@ function ReturnTrend(){
     <Text style={heading}>Projected return on investment</Text>
     <Text style={{color:p.olive,fontSize:24,fontWeight:"700"}}>{money(active.saving)} <Text style={muted}>cumulative savings</Text></Text>
     <Text style={muted}>April 2025 – March 2026 · Modelled cumulative electricity costs. Savings are the difference between the previous and current setups.</Text>
-    <View onLayout={e=>resize(e.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true} onResponderGrant={scrub}
+    <View ref={plotRef} onLayout={e=>resize(e.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true} onResponderGrant={scrub}
       onResponderMove={scrub} style={{touchAction:"none"}}>
       <View pointerEvents="none"><Svg width="100%" height={176} accessibilityLabel="Cumulative previous expenditure, current expenditure and savings in Australian dollars">
         <ChartAxes axes={chart} formatX={v=>points[Math.round(v*last/100)].label}/>
-        <Line x1={axes.x(position(index))} x2={axes.x(position(index))} y1={axes.top} y2={axes.bottom} stroke={p.muted} strokeDasharray="3 4"/>
+        {selection!=null && <Line x1={axes.x(position(index))} x2={axes.x(position(index))} y1={axes.top} y2={axes.bottom} stroke={p.muted} strokeDasharray="3 4"/>}
         {series.map(s=><React.Fragment key={s.key}>
           <Path d={points.map((pt,i)=>(i?"L":"M")+axes.x(position(i))+" "+axes.y(pt[s.key])).join(" ")} fill="none" stroke={s.color} strokeWidth={2}/>
-          <Circle cx={axes.x(position(index))} cy={axes.y(active[s.key])} r={3} fill={s.color}/>
+          {selection!=null && <Circle cx={axes.x(position(index))} cy={axes.y(active[s.key])} r={3} fill={s.color}/>}
         </React.Fragment>)}
       </Svg></View>
     </View>

@@ -1,3 +1,4 @@
+import {useChartDismiss} from "./useChartDismiss";
 import {EnergyTooltip} from "./EnergyTooltip";
 import {chartAxes,ChartAxes,useEnergyChartHeight} from "./ChartAxes";
 import React, { useState } from "react";
@@ -22,6 +23,7 @@ export function EnergyPage({ now, DayPick }) {
   const [component, select] = useState("Solar");
   const [day, setDay] = useState(0);
   const [minute, inspect] = useState(null);
+  const plotRef=useChartDismiss(minute!=null,inspect);
   const [width, size] = useState(340);
   const end = day ? 1439 : now;
   const cursor = Math.min(minute ?? end, end);
@@ -84,15 +86,15 @@ export function EnergyPage({ now, DayPick }) {
       <Text style={{...ink,fontSize:20,fontWeight:"700"}}>{title}</Text>
       <DayPick day={day} setDay={d=>{setDay(d);inspect(null);}}/>
     </View>
-    <View accessible focusable accessibilityRole="adjustable" accessibilityLabel="Inspect energy trend"
+    <View ref={plotRef} accessible focusable accessibilityRole="adjustable" accessibilityLabel="Inspect energy trend"
       accessibilityValue={{min:0,max:end,now:cursor,text:clock(cursor)+" AWST, "+title+", "+v.toFixed(percent?0:2)+" "+unit}}
       onLayout={e=>size(e.nativeEvent.layout.width)} {...gestures} style={{touchAction:"none"}}>
       <View pointerEvents="none"><Svg width="100%" height={chartHeight}>
         <ChartAxes axes={axes}/>
         <Path d={line+" L"+x(end)+" "+bottom+" L"+left+" "+bottom+" Z"} fill={color} opacity={0.12}/>
         <Path d={line} stroke={color} strokeWidth={2} fill="none"/>
-        <Line x1={x(cursor)} x2={x(cursor)} y1={12} y2={bottom} stroke={palette.muted} strokeDasharray="3 4"/>
-        <Circle cx={x(cursor)} cy={y(v)} r={4} fill={color}/>
+        {minute!=null && <Line x1={x(cursor)} x2={x(cursor)} y1={12} y2={bottom} stroke={palette.muted} strokeDasharray="3 4"/>}
+        {minute!=null && <Circle cx={x(cursor)} cy={y(v)} r={4} fill={color}/>}
         {minute!=null && <EnergyTooltip axes={axes} cursor={x(cursor)} pointY={y(v)} time={clock(cursor)}
           metric={direction?component+" · "+direction:title} reading={v.toFixed(percent?0:2)+" "+unit} color={color}/>}
       </Svg></View>

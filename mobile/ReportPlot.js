@@ -1,7 +1,8 @@
+import {useChartDismiss} from "./useChartDismiss";
 import React,{useEffect,useRef,useState} from "react";
 
 export default function ReportPlot({name,maxX,ticks,series,bands=[],selected,onSelect,tip,unit,includeZero=false,decimal=1,marker}) {
-  const ref=useRef(null),pointer=useRef(null);
+  const ref=useChartDismiss(selected!=null,onSelect),pointer=useRef(null);
   const [width,setWidth]=useState(320);
   useEffect(()=>{
     const observer=new ResizeObserver(([entry])=>setWidth(Math.max(180,entry.contentRect.width)));
@@ -26,12 +27,20 @@ export default function ReportPlot({name,maxX,ticks,series,bands=[],selected,onS
     const v=lo+i*step;
     grid.push(<g key={i}><line x1={left} x2={right} y1={y(v)} y2={y(v)} stroke={Math.abs(v)<1e-8?'#716253':'#403932'}/><text x={left-5} y={y(v)+3} textAnchor="end">{Number(v.toFixed(decimal))}</text></g>);
   }
+  const interaction=onSelect ? {
+    role:'slider', tabIndex:0, 'aria-valuemin':0, 'aria-valuemax':maxX, 'aria-valuenow':selected??0,
+    onKeyDown:e=>{
+      if(['ArrowLeft','ArrowRight'].includes(e.key)){
+        e.preventDefault();
+        onSelect(Math.max(0,Math.min(maxX,(selected??0)+(e.key==='ArrowRight'?1:-1))));
+      }
+    },
+    onPointerDown:e=>{pointer.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);select(e);},
+    onPointerMove:e=>{if(pointer.current===e.pointerId)select(e);},
+    onPointerUp:()=>{pointer.current=null;}, onPointerCancel:()=>{pointer.current=null;}
+  } : {role:'img'};
   return <div className="plot" ref={ref}>
-    <svg height="183" role="slider" tabIndex={0} aria-label={name} aria-valuemin={0} aria-valuemax={maxX} aria-valuenow={selected??0}
-      onKeyDown={e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();onSelect(Math.max(0,Math.min(maxX,(selected??0)+(e.key==='ArrowRight'?1:-1))));}}}
-      onPointerDown={e=>{pointer.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);select(e);}}
-      onPointerMove={e=>{if(pointer.current===e.pointerId)select(e);}}
-      onPointerUp={()=>{pointer.current=null;}} onPointerCancel={()=>{pointer.current=null;}}
+    <svg height="183" aria-label={name} {...interaction}
       style={{fontSize:10,fill:'#c2b5a5',touchAction:'pan-y'}}>
       <text x={left} y={15}>{unit}</text>
       {bands.map((b,i)=><rect key={i} x={x(b.start)} y={top} width={x(b.end)-x(b.start)} height={base-top} fill={b.color} opacity=".085"/>)}

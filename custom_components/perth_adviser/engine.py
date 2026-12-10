@@ -25,6 +25,21 @@ def number(v):
         return None
 
 
+def household_controls_changed(old, new, owned):
+    """During an owned run, master and room temperature targets remain editable."""
+    if old is None or new is None or old == new:
+        return False
+    if not owned or len(old) != 6 or len(new) != 6:
+        return True
+    old_mode, _, old_fan, old_reference, old_rooms, old_timer = old
+    mode, _, fan, reference, rooms, timer = new
+    if (old_mode, old_fan, old_reference, old_timer) != (mode, fan, reference, timer):
+        return True
+    if old_rooms.keys() != rooms.keys():
+        return True
+    return any(old_rooms[name][0] != room[0] for name, room in rooms.items())
+
+
 def room_targets(sample, room, hysteresis):
     """Resolve thermostat targets in native increments, then expose them in Celsius."""
     fahrenheit = sample.get("unit") == "°F"
@@ -393,7 +408,7 @@ def evaluate(s, c, memory):
     controls = s.get("controls")
     observed = s.get("mode")
     old = memory.get("controls")
-    changed = controls is not None and old is not None and old != controls
+    changed = household_controls_changed(old, controls, s.get("sim_owned"))
     if controls is not None:
         memory["controls"] = controls
     if changed or s.get("manual") or s.get("timer"):
@@ -517,7 +532,10 @@ def evaluate(s, c, memory):
             desired=dict(mode="off",zones=[],reference=None)
             mode,zones="off",[]
     if locked:
-        reason = "manual control, timer, unavailable system or existing physical session"
+        if actual in ("cool", "heat") and not s.get("sim_owned"):
+            reason = "monitoring AC session outside controller ownership"
+        else:
+            reason = "manual control, timer or unavailable system"
     elif mode != shadow["mode"] and elapsed < (c["min_off"] if shadow["mode"]=="off" else c["min_on"]):
         reason = "minimum equipment interval"
     else:

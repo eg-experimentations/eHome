@@ -1,3 +1,4 @@
+import {useChartDismiss} from "./useChartDismiss";
 import React,{useMemo,useState} from "react";
 import {Text,View} from "react-native";
 import Svg,{Path,Line,Rect,Text as Label} from "react-native-svg";
@@ -13,6 +14,7 @@ export function YearOutlook({days,day,finished,budgetForDay,money}){
   const model=useMemo(()=>yearOutlook(days,day,finished,budgetForDay),[days,day,finished,budgetForDay]);
   const {ready,count,start,cutoff,points,fullYear}=model;
   const [width,resize]=useState(320),[cursor,inspect]=useState(null);
+  const plotRef=useChartDismiss(cursor!=null,inspect);
   const end=points.length-1,last=points[end];
   const estimate=fullYear?last.cost:model.remaining;
   const difference=estimate-(fullYear?last.budget:model.remainingBudget);
@@ -51,7 +53,7 @@ export function YearOutlook({days,day,finished,budgetForDay,money}){
         {ready && <Text style={{color:p.terracotta}}>● Spending trajectory</Text>}
         <Text style={{color:p.amber}}>● Controller budget</Text>
       </View>
-      <View onLayout={e=>resize(e.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true} onResponderGrant={scrub} onResponderMove={scrub} style={{touchAction:"none"}}>
+      <View ref={plotRef} onLayout={e=>resize(e.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true} onResponderGrant={scrub} onResponderMove={scrub} style={{touchAction:"none"}}>
         <View pointerEvents="none"><Svg width="100%" height={178} accessibilityLabel="Cumulative electricity cost outlook in Australian dollars">
           <ChartAxes axes={chart} formatX={i=>start>0?formatDate(points[i].day):i===end?"Dec":new Date(points[i].day).toLocaleDateString("en-AU",{month:"short",timeZone:"UTC"})}/>
           {[["budget",p.amber],...(ready?[["cost",p.terracotta]]:[])].map(([field,color])=><React.Fragment key={field}>

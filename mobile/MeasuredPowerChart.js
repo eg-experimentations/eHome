@@ -1,3 +1,4 @@
+import {useChartDismiss} from "./useChartDismiss";
 import {EnergyTooltip,energyPointAt} from "./EnergyTooltip";
 import {chartAxes,ChartAxes} from "./ChartAxes";
 import React,{useState} from "react";
@@ -7,6 +8,7 @@ import {palette,powerColors} from "./palette";
 
 export function MeasuredPowerChart({rows,snapshot,start,field="pv",height=168,inPlotReading=false}) {
   const [width,resize]=useState(340), [selection,pick]=useState(null);
+  const plotRef=useChartDismiss(selection!=null,pick);
   const now=Date.now()/1000, end=start+86400;
   const measured=rows.map(r=>({at:r.at,kw:r.power[field]})).filter(p=>
     Number.isFinite(p.kw) && p.at>=start && p.at<=now && p.at<end);
@@ -31,7 +33,7 @@ export function MeasuredPowerChart({rows,snapshot,start,field="pv",height=168,in
   }
   return <View style={{gap:7}}>
     <Text style={{color:palette.muted}}>{label} (kW)</Text>
-    <View onLayout={e=>resize(e.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true}
+    <View ref={plotRef} onLayout={e=>resize(e.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true}
       onResponderTerminationRequest={()=>false} onResponderGrant={scrub} onResponderMove={scrub} style={{touchAction:"none"}}>
       <View pointerEvents="none"><Svg width="100%" height={height} accessibilityLabel={label+" in kilowatts"}>
         <ChartAxes axes={axes}/>

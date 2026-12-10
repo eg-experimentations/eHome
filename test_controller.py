@@ -190,6 +190,14 @@ class SummerSetpoint(unittest.TestCase):
             self.assertEqual(memory["shadow"]["mode"],expected)
             self.assertEqual(result["demand"]["Living"]["cool_target"],23)
 
+    def test_comfortable_unowned_cooling_session_is_monitor_only(self):
+        s = scene(24.7)
+        s.update(mode="cool", sim_owned=False)
+        result = decide(s)
+        self.assertEqual(result["demand"]["Living"]["mode"], "off")
+        self.assertIsNone(result["action"])
+        self.assertEqual(result["reason"], "monitoring AC session outside controller ownership")
+
     def test_night_schedule_temperature_and_comfort_reasons(self):
         t=T.replace(month=12,hour=1,minute=55)
         c=dict(C,rooms={name:dict(C["rooms"]["Bedroom"],windows=[[420,1260]])

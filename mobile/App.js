@@ -289,7 +289,7 @@ export default function App() {
     [live, Live] = useState(true),
     [now, N] = useState(820),
     [day, Day] = useState(0),
-    [cursor, Cur] = useState(820),
+    [cursor, Cur] = useState(null),
     [room, R] = useState(0),
     [bands, setBands] = useState({}),
     [targets,setTargets] = useState({}),
@@ -457,7 +457,7 @@ export default function App() {
     }));
   }
   function history() {
-    const point = sample(cursor, day);
+    const point = cursor==null ? null : sample(cursor, day);
     return (
       <>
         <View style={{ ...between, flexWrap: "wrap", gap: 8 }}>
@@ -501,7 +501,7 @@ export default function App() {
             {chartBlock(k)}
             <View style={{ ...between, flexWrap: "wrap", gap: 6 }}>
               <T size={12} color={C.muted}>
-                {clock(cursor)} ·{" "}
+                {cursor!=null && <>{clock(cursor)} ·{" "}
                 {!day && cursor > now ? "Forecast" : "Observed"} ·{" "}
                 {k === "soc"
                   ? point.soc + "%"
@@ -510,7 +510,7 @@ export default function App() {
                     : point.pv.toFixed(2) +
                       " kW solar / " +
                       point.load.toFixed(2) +
-                      " kW load"}
+                      " kW load"}</>}
               </T>
               <View style={row}>
                 {k === "power" &&

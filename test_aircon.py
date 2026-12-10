@@ -170,6 +170,31 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         await self.tick(5)
         self.assertEqual(self.decision()["aircon_status"], "confirmed")
 
+    async def test_setpoint_edit_and_master_mirror_preserve_owned_cooling(self):
+        self.states["climate.living"].attributes.update(current_temperature=29, temperature=23)
+        await async_setup(self.hass, {})
+        self.assertTrue(self.decision()["aircon_owned"])
+        for entity in ("climate.living", "climate.main"):
+            old = self.states[entity]
+            edited = NS(**(vars(old) | {"attributes": old.attributes | {"temperature": 25}}))
+            self.states[entity] = edited
+            await self.changes.call_args.args[2](NS(time_fired=self.now, data=dict(
+                entity_id=entity, old_state=old, new_state=edited)))
+        await self.tick(5)
+        self.assertTrue(self.decision()["aircon_owned"])
+        self.assertEqual(self.decision()["demand"]["Living"]["cool_target"], 25)
+        self.states["climate.living"].attributes["current_temperature"] = 24.5
+        await self.tick(15)
+        self.assertEqual(self.states["climate.main"].state, "off")
+        self.assertEqual(self.decision()["aircon_status"], "confirmed")
+
+    async def test_fan_change_with_setpoint_at_poll_releases_ownership(self):
+        await async_setup(self.hass, {})
+        self.states["climate.main"].attributes.update(temperature=24, fan_mode="high")
+        await self.tick(5)
+        self.assertFalse(self.decision()["aircon_owned"])
+        self.assertIsNone(self.decision()["action"])
+
     async def test_manual_stop_during_owned_session(self):
         await async_setup(self.hass, {})
         old = self.states["climate.main"]

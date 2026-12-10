@@ -1,3 +1,4 @@
+import {useChartDismiss} from "./useChartDismiss";
 import {chartAxes,ChartAxes} from "./ChartAxes";
 import React from "react";
 import { palette, powerColors } from "./palette";
@@ -96,6 +97,7 @@ export function Chart({
   disabled = [],
   planned = true,
 }) {
+  const plotRef=useChartDismiss(cursor!=null,setCursor);
   const [width, W] = React.useState(600);
   const w = Math.max(250, width),
     h = 173,
@@ -141,7 +143,7 @@ export function Chart({
       );
   }
   return (
-    <View onLayout={(e) => W(e.nativeEvent.layout.width)}>
+    <View ref={plotRef} onLayout={(e) => W(e.nativeEvent.layout.width)}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Inspect chart time"
@@ -191,15 +193,15 @@ export function Chart({
                 )}
               </G>
             ))}
-            <Line
+            {cursor!=null && <Line
               x1={x(cursor)}
               x2={x(cursor)}
               y1={y0}
               y2={y1}
               stroke={palette.stone}
               strokeDasharray="3 3"
-            />
-            {keys.map((k) => (
+            />}
+            {cursor!=null && keys.map((k) => (
               <Circle
                 key={k}
                 cx={x(cursor)}

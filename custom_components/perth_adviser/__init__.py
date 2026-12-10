@@ -10,7 +10,7 @@ from .battery_limits import battery_limits
 from .adapter import snapshot
 from .aircon import Aircon, controls
 from .runtime import ACTIVE, account
-from .engine import PERTH, evaluate, number, schedule_windows, stamp, valid_windows
+from .engine import PERTH, evaluate, household_controls_changed, number, schedule_windows, stamp, valid_windows
 
 _LOG = logging.getLogger(__name__)
 
@@ -307,8 +307,8 @@ async def async_setup(hass, config):
                     if s["mode"]=="off" and (working.get("shadow") or {}).get("mode") in ("heat","cool"):
                         working.pop("shadow",None)
                         working.pop("peak_pacing",None)
-                if (s["manual"] or s["timer"] or (memory.get("controls") is not None and
-                        s["controls"] is not None and memory["controls"] != s["controls"])):
+                if (s["manual"] or s["timer"] or household_controls_changed(
+                        memory.get("controls"), s["controls"], s["sim_owned"])):
                     working.pop("aircon_owned",None)
                     s["sim_owned"]=False
 
@@ -356,8 +356,8 @@ async def async_setup(hass, config):
                     if s["mode"]=="off" or d["action"]==stop:
                         working["shadow"]=stop
                         working.pop("peak_pacing",None)
-                    d["reason"]="daily aircon budget exhausted" if left<=0 else "daily budget below minimum cycle"
-            if holiday and not d["action"] and not s.get("sim_owned"):
+                        d["reason"]="daily aircon budget exhausted" if left<=0 else "daily budget below minimum cycle"
+            if holiday and not d["action"] and s["mode"] == "off":
                 d["reason"] = "automatic comfort paused for Holiday"
             d["telemetry"]={k:s.get(k) for k in mapping["power"] | mapping["diagnostics"]}
             d["room_controls"] = room_controls()
@@ -440,6 +440,7 @@ async def async_setup(hass, config):
                     "temperatures": {name:room["temp"] for name,room in s["rooms"].items()},
                     "tariff": {"critical_peak_events": event_rates, "plan":c["plan"], **rates, **{key:c[key] for key in ("feed","cheap_start","peak_start","peak_end")}}
                 })
+    climates = {mapping["system"], *(room["climate"] for room in mapping["rooms"].values())}
     watched={mapping[key] for key in ("system","myzone","timer_on","timer_off","override")}
     for room in mapping["rooms"].values():
         watched.update((room["climate"],room["open"]))
@@ -449,10 +450,14 @@ async def async_setup(hass, config):
         before,after=(event.data.get(k) for k in ("old_state","new_state"))
         if before is None or after is None or before.state in ("unknown","unavailable"):
             return
-        if controls(before)==controls(after):
+        previous, current = controls(before), controls(after)
+        if previous == current:
             return
         if automatic and aircon.expected_change(event.data.get("entity_id"),before,after):
             return
+        if automatic and memory.get("aircon_owned") and event.data["entity_id"] in climates:
+            if previous[0] == current[0] and previous[2:] == current[2:]:
+                return
         aircon.manual=True
         # A tablet change and reversal between polls must still establish a hold.
         now=event.time_fired.astimezone(PERTH)
