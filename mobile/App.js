@@ -44,6 +44,7 @@ import {
 import { ControllerStatus } from "./ControllerStatus";
 import {roomSchedules,scheduled,formatWindows} from "./roomSchedules";
 import {HouseholdOverview, DecisionCard} from "./HouseholdOverview";
+import {roomStatus} from "./roomStatus.mjs";
 import {RoomRow, RoomHint, AutomationType, TargetEditor, ScheduleEditor, HouseholdRooms, livePanel, ManualControl, RangeEditor} from "./RoomControls";
 import {RoiReport} from "./RoiReport";
 import { Activity } from "./Activity";
@@ -399,6 +400,9 @@ export default function App() {
   function roomsList() {
     const names=rooms.map(([name])=>name);
     return rooms.map(([name,,lo,hi],i)=><RoomRow key={name} name={name} names={names} busy={!loaded}
+      status={roomStatus({mode:manualMode,activity:manualMode==="cool"?"cooling":manualMode==="heat"?"heating":"off",
+        zone:{open:allow.includes(name),known:true,referenceOption:name},reference:mainZone,
+        selected:selected.includes(name),savedMain:name===mainZone})}
       preferences={{selected,main:mainZone}} detail={lo+"–"+hi+" °C · Target "+(targets[name]??24)+" °C"}
       reading={tempAt(now,0,i).toFixed(1)+" °C"} onEdit={()=>openRoom(i)}
       onChange={next=>{Sel(next.selected);setMainZone(next.main);}}/>);

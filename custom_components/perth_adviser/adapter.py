@@ -121,6 +121,13 @@ def snapshot(t, get, mapping, c, weather, weather_issued):
     flags={n:value(spec.get("active_zone")) for n,spec in mapping["rooms"].items()}
     active_rooms=[n for n,v in flags.items() if v in ("on","open")] if all(
         v in ("on","open","off","closed") for v in flags.values()) else []
+    # Archive zone activity even on systems with only an Advantage Air room climate.
+    # Keep the feedback loop's active_rooms based on its configured activity sensors.
+    for name, spec in mapping["rooms"].items():
+        if not spec.get("active_zone"):
+            observed = knobs[name][0]
+            flags[name] = {"heat_cool":"open","on":"open","open":"open",
+                           "off":"closed","closed":"closed"}.get(observed)
     return dict(time=t.isoformat(),**power,rooms=rooms,forecast=forecast,mode=main.state if main else None,
                 contact_bad=contact_bad,contact_changed=contact_changed,running_mode=running,active_rooms=active_rooms, zone_observations=flags,
                 observed_since=main.last_changed.isoformat() if main else None,

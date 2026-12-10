@@ -194,12 +194,38 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         await self.tick(125)
         self.assertEqual(self.states["climate.main"].state, "cool")
 
-    async def test_initially_excluded_room_stays_closed(self):
+    async def test_unchecked_hot_room_stays_closed(self):
+        self.store.async_load.return_value={"room_preferences":{"selected":["Bedroom"],"main":"Bedroom"}}
+        self.states["climate.living"].attributes["current_temperature"]=30
         self.states["climate.living"].state = "off"
         await async_setup(self.hass, {})
         await self.tick(125)
         self.assertFalse(self.calls)
         self.assertNotIn("Living", self.decision()["eligible_rooms"])
+
+    async def test_checked_closed_hot_rooms_join_the_cooling_run(self):
+        directory=Path(self.hass.config.path(""))
+        settings=json.loads((directory/"settings.json").read_text())
+        mapping=json.loads((directory/"mapping.json").read_text())
+        selected=["Living", "Big room", "Hall"]
+        self.states["climate.living"].attributes["current_temperature"]=29
+        for name,entity in (("Big room","climate.big"),("Hall","climate.hall")):
+            mapping["rooms"][name]=dict(mapping["rooms"]["Living"],climate=entity)
+            settings["rooms"][name]=dict(settings["rooms"]["Living"],windows=[[420,1260]])
+            self.states[entity]=NS(state="off",attributes={"current_temperature":29,"temperature":26},
+                                   last_updated=self.now,last_changed=self.now)
+        (directory/"settings.json").write_text(json.dumps(settings))
+        (directory/"mapping.json").write_text(json.dumps(mapping))
+        self.store.async_load.return_value={"room_preferences":{"selected":selected,"main":"Living"}}
+        await async_setup(self.hass,{})
+        d=self.decision()
+        self.assertCountEqual(d["eligible_rooms"],selected)
+        self.assertCountEqual(d["action"]["zones"],selected)
+        self.assertEqual(d["aircon_status"],"confirmed")
+        self.assertEqual(self.states["climate.main"].state,"cool")
+        for entity in ("climate.big","climate.hall"):
+            self.assertIn(("turn_on",entity),self.calls)
+            self.assertEqual(self.states[entity].state,"heat_cool")
 
     async def test_controller_parked_bedroom_can_reopen_at_night(self):
         await async_setup(self.hass, {})
@@ -210,7 +236,7 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         await self.tick(12 * 60 - 20)
         self.assertIn(("turn_on","climate.bedroom"), self.calls)
 
-    async def test_manual_zone_closure_outlasts_hold(self):
+    async def test_manual_zone_closure_holds_commands_but_preserves_eligibility(self):
         await async_setup(self.hass, {})
         old = self.states["climate.living"]
         closed = NS(state="off", attributes=old.attributes,
@@ -218,8 +244,9 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         self.states["climate.living"] = closed
         await self.changes.call_args.args[2](NS(time_fired=self.now, data=dict(
             entity_id="climate.living", old_state=old, new_state=closed)))
-        await self.tick(125)
-        self.assertNotIn("Living", self.decision()["eligible_rooms"])
+        await self.tick(5)
+        self.assertIn("Living", self.decision()["eligible_rooms"])
+        self.assertIsNone(self.decision()["action"])
         self.assertNotIn(("turn_on", "climate.living"), self.calls)
 
     async def test_enabled_helper_blocks_selected_hot_room(self):
@@ -323,3 +350,36 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(("set_temperature","climate.living"),self.calls)
         self.assertEqual(self.states["climate.main"].attributes["temperature"],23)
         self.assertEqual(self.decision()["demand"]["Living"]["cool_target"],23)
+
+    async def test_myzone_temperature_echo_before_selector_readback(self):
+        from custom_components.perth_adviser.aircon import Aircon
+        mapping=json.loads((Path(self.hass.config.path(""))/"mapping.json").read_text())
+        mapping.update(myzone="select.myzone")
+        mapping["rooms"]["Living"]["myzone_option"]="LIVING ROOM"
+        for changed_target in (26., 24.):
+            with self.subTest(changed_target=changed_target):
+                controller=Aircon(self.hass,mapping)
+                main=self.states["climate.main"]=NS(state="off",attributes={"temperature":25.})
+                self.states["select.myzone"]=NS(state="BEDROOM",attributes={})
+                for room,target in (("living",26.),("bedroom",25.)):
+                    self.states["climate."+room].attributes["temperature"]=target
+                async def apply(domain,op,data,**kwargs):
+                    if op=="select_option":
+                        after=NS(state="off",attributes={"temperature":changed_target})
+                        controller.manual=not controller.expected_change("climate.main",main,after)
+                        self.states["climate.main"]=after
+                        self.states["select.myzone"].state=data["option"]
+                    elif op=="set_hvac_mode":
+                        self.states["climate.main"].state=data["hvac_mode"]
+                    else:
+                        self.fail(op)
+                self.hass.services.async_call=apply
+                args=(dict(mode="cool",zones=["Living","Bedroom"],reference="Living"),
+                      {"Living":{"cool_target":26.},"Bedroom":{"cool_target":25.}},False)
+                if changed_target==26.:
+                    await controller.apply(*args)
+                    self.assertEqual(self.states["climate.main"].state,"cool")
+                else:
+                    with self.assertRaisesRegex(ValueError,"household control changed"):
+                        await controller.apply(*args)
+                    self.assertEqual(self.states["climate.main"].state,"off")

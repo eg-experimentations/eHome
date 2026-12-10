@@ -4,7 +4,7 @@ const {readFileSync}=require("node:fs");
 const vm=require("node:vm");
 let Panel;
 vm.runInNewContext(readFileSync(__dirname+"/ehome-panel.js","utf8"),{
-  HTMLElement:class {},customElements:{define:(_,cls)=>Panel=cls},setTimeout
+  HTMLElement:class {},customElements:{define:(_,cls)=>Panel=cls},URLSearchParams,setTimeout
 });
 
 function fixture(){
@@ -64,4 +64,34 @@ test("manual off works with missing reference",async()=>{
   delete states["select.reference"];
   await panel.roomCommand({...command,mode:"off"});
   assert.deepEqual(calls,["set_hvac_mode"]);
+});
+
+test("room state follows MyZone and AC activity independently of saved preferences",()=>{
+  const {panel,states}=fixture();
+  states["climate.master"].state="cool";
+  states["climate.master"].attributes.hvac_action="cooling";
+  const s=panel.roomState();
+  assert.equal(s.activity,"cooling");
+  assert.equal(s.eZoneReference,"Hall");
+  assert.equal(s.preferences.main,"Study");
+  states["select.reference"].state="Inactive";
+  assert.equal(panel.roomState().eZoneReference,null);
+});
+
+test("historical zones follow actual mode and damper transitions across the day",async()=>{
+  const {panel}=fixture();
+  const day="2026-01-01",start=Date.parse(day+"T00:00:00+08:00");
+  function sample(entity_id,min,state,action){
+    return {entity_id,last_updated:new Date(start+min*60000).toISOString(),state,attributes:{hvac_action:action}};
+  }
+  const system="climate.master",zone="climate.living";
+  panel.hass.callApi=async(method,path)=>{
+    assert.equal(method,"GET");
+    assert.match(path,/history\/period\//);
+    return [[sample(system,-5,"off"),sample(system,420,"cool","cooling"),sample(system,440,"cool","idle"),
+      sample(system,450,"heat"),sample(system,455,"off")],
+      [sample(zone,0,"off"),sample(zone,422,"heat_cool"),sample(zone,454,"off")]];
+  };
+  assert.deepEqual(Array.from((await panel.recordedActivity(day)).Living,r=>Array.from(r)),
+    [[0,422,"off"],[422,440,"cool"],[440,450,"off"],[450,454,"heat_mode"],[454,1440,"off"]]);
 });

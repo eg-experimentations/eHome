@@ -32,6 +32,23 @@ class FeedbackTests(unittest.TestCase):
             states["test.door"]=obj(v)
             self.assertTrue(read()["contact_bad"])
 
+    def test_archive_uses_room_damper_when_activity_sensor_unmapped(self):
+        mapping=json.loads((ROOT/"mapping.json").read_text())
+        mapping["system"]="climate.system"
+        for n in mapping["rooms"]:
+            mapping["rooms"][n]["climate"]="climate."+n
+        def state(v,**attrs):
+            return SimpleNamespace(state=v,attributes=attrs,last_changed=T,last_updated=T)
+        states={"climate.system":state("cool",hvac_action="cooling"),
+                "climate.Living":state("heat_cool"),"climate.Bedroom":state("off")}
+        def read():
+            return snapshot(T,states.get,mapping,C,[],None)
+        s=read()
+        self.assertEqual(s["zone_observations"],{"Living":"open","Bedroom":"closed"})
+        self.assertEqual(s["active_rooms"],[])
+        mapping["rooms"]["Living"]["active_zone"]="sensor.explicit_but_unavailable"
+        self.assertIsNone(read()["zone_observations"]["Living"])
+
     def reading(self,t,load=.8):
         s=scene(t=t)
         s.update(pv=0.,soc=52.,load=load,running_mode="off",active_rooms=[])

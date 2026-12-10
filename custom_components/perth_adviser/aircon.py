@@ -46,7 +46,7 @@ class Aircon:
                     raise ValueError("household control changed")
                 await asyncio.sleep(0.25)
 
-    def eligible_rooms(self, parked):
+    def eligible_rooms(self):
         eligible = set()
         for name, room in self.mapping["rooms"].items():
             zone = self.hass.states.get(room["climate"]) if room["climate"] else None
@@ -54,12 +54,11 @@ class Aircon:
             enabled = self.hass.states.get(helper) if helper else None
             if helper and (not enabled or enabled.state != "on"):
                 continue
-            if zone and (zone.state == "heat_cool" or
-                         (zone.state == "off" and parked.get(name) == room["climate"])):
+            if zone and zone.state in ("heat_cool", "off"):
                 eligible.add(name)
         return eligible
 
-    async def apply(self, proposal, demand, owned, parked):
+    async def apply(self, proposal, demand, owned):
         self.expiry = float("inf")
         main = self.mapping["system"]
         mode = proposal["mode"]
@@ -71,7 +70,7 @@ class Aircon:
         if mode != "off":
             rooms = self.mapping["rooms"]
             selected = proposal["zones"]
-            if not set(selected) <= self.eligible_rooms(parked):
+            if not set(selected) <= self.eligible_rooms():
                 raise ValueError("requested room is excluded")
             entities = [spec["climate"] for spec in rooms.values()]
             if (not selected or not set(selected) <= rooms.keys() or
@@ -90,14 +89,30 @@ class Aircon:
                 target = round(target,8)
                 self.expected.setdefault(main, {})[1] = target
                 await self.command(entity, "set_temperature", {"temperature": target}, {1: target})
-                if name not in self.eligible_rooms(parked):
+                if name not in self.eligible_rooms():
                     raise ValueError("room excluded before opening")
                 await self.zone(room, True)
-                parked.pop(name, None)
             ref = proposal.get("reference")
             if ref:
                 option = rooms[ref]["myzone_option"]
-                await self.command(self.mapping["myzone"], "select_option", {"option": option}, {0: option})
+                selector = self.mapping["myzone"]
+                observed = self.hass.states.get(selector)
+                if observed and observed.state != option:
+                    # eZone may mirror MyZone's setpoint before reporting the new selector.
+                    zone = self.hass.states.get(rooms[ref]["climate"])
+                    value = zone.attributes.get("temperature")
+                    unit = self.mapping.get("climate_unit", "°C")
+                    zone_unit = zone.attributes.get("temperature_unit") or unit
+                    main_unit = current.attributes.get("temperature_unit") or unit
+                    expected_main = self.expected.setdefault(main, {})
+                    expected_main.pop(1, None)
+                    if isinstance(value, (int, float)):
+                        if zone_unit == "°F" and main_unit == "°C":
+                            value = (value-32)*5/9
+                        elif zone_unit == "°C" and main_unit == "°F":
+                            value = value*9/5+32
+                        expected_main[1] = round(value, 8)
+                await self.command(selector, "select_option", {"option": option}, {0: option})
             elif current.attributes.get("supported_features", 0) & 1:
                 target = demand[selected[0]][mode+"_target"]
                 unit = current.attributes.get("temperature_unit") or self.mapping.get("climate_unit")
@@ -108,8 +123,7 @@ class Aircon:
             for name, room in rooms.items():
                 if name not in selected and self.hass.states.get(room["climate"]).state != "off":
                     await self.zone(room, False)
-                    parked[name] = room["climate"]
-            if not set(selected) <= self.eligible_rooms(parked):
+            if not set(selected) <= self.eligible_rooms():
                 raise ValueError("room excluded before system start")
         await self.command(main, "set_hvac_mode", {"hvac_mode": mode}, {0: mode})
 

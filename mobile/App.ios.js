@@ -28,6 +28,8 @@ export default function App() {
         </View>
       ) : (
         <WebView key={attempt} source={panel} style={styles.screen}
+          bounces={false}
+          containerStyle={styles.screen}
           originWhitelist={["*"]}
           onShouldStartLoadWithRequest={({url}) =>
             url === "about:blank" || url === server || url.startsWith(server + "/")}

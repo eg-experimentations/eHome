@@ -5,11 +5,11 @@ import {Check, ChevronDown, ChevronUp, Layers} from "lucide-react-native";
 import Svg, {Rect,Text as Label} from "react-native-svg";
 import {palette} from "./palette";
 
-const tone = {cool:palette.olive, heat:palette.terracotta, planned:palette.amber, off:"#706357"};
+const tone = {cool:palette.olive, heat:palette.terracotta, cool_mode:"#75854c", heat_mode:"#ad715a", planned:palette.amber, off:"#706357"};
 const labelStyle = {color:palette.muted,fontSize:11};
 const row = {flexDirection:"row",alignItems:"center"};
 const labelWidth = 98;
-const modes = [["cool","Cooling"],["heat","Heating"],["off","Off"],["planned","Planned"],["gap","No data"]];
+const modes = [["cool","Cooling"],["heat","Heating"],["off","Off / idle"],["planned","Planned"],["gap","No data"]];
 
 export function Activity({names, intervals}) {
   const [selected,select] = useState(null);
@@ -69,7 +69,7 @@ export function Activity({names, intervals}) {
       })}
     </View>
     <View style={{...row,flexWrap:"wrap",columnGap:14,rowGap:7}}>
-      {modes.map(([mode,title])=><View key={mode} style={{...row,gap:5}}>
+      {[...modes,...[["cool_mode","Cool mode"],["heat_mode","Heat mode"]].filter(([m])=>visible.some(n=>intervals[n]?.some(r=>r[2]===m)))].map(([mode,title])=><View key={mode} style={{...row,gap:5}}>
         <View style={{width:13,height:7,borderRadius:2,backgroundColor:tone[mode]??palette.surface,
           borderColor:mode==="planned"?palette.amber:palette.line,borderWidth:mode==="gap"||mode==="planned"?1:0,
           borderStyle:mode==="planned"?"dashed":"solid"}}/>

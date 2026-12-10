@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from "react";
 import {Platform,Pressable,Switch,Text,TextInput,View} from "react-native";
+import {roomStatus} from "./roomStatus.mjs";
 import {palette as p} from "./palette";
 
 import {formatWindows,parseWindows} from "./roomSchedules";
@@ -133,25 +134,28 @@ export function AutomationType({mode,onSelect,busy=false}){
   </View>;
 }
 
-export function RoomRow({name,detail,reading,preferences,names,busy=false,onChange,onEdit}){
+export function RoomRow({name,detail,reading,preferences,status,names,busy=false,onChange,onEdit}){
   const included=preferences?.selected.includes(name);
-  const main=preferences?.main===name;
+  const savedMain=preferences?.main===name;
+  const {main,tone,mark,label}=status;
+  const accent=tone==="running"?p.olive:tone==="standby"?p.amber:p.muted;
+  const background=tone==="running"?p.oliveShade:tone==="standby"?p.clayShade:p.surface;
   function save(makeMain){
-    if(!preferences || busy || (makeMain && main))return;
+    if(!preferences || busy || (makeMain && savedMain))return;
     const selected=names.filter(n=>n===name ? makeMain || !included : preferences.selected.includes(n));
     const nextMain=makeMain ? name : selected.includes(preferences.main) ? preferences.main : selected[0]??null;
     onChange({selected,main:nextMain});
   }
-  return <View style={{flexDirection:"row",alignItems:"center",backgroundColor:included?p.oliveShade:p.surface,borderRadius:8}}>
-    {preferences && <Pressable accessibilityRole="checkbox" accessibilityLabel={"Include "+name}
-      aria-checked={included} accessibilityState={{checked:included,disabled:busy}} disabled={busy} onPress={()=>save(false)}
+  return <View style={{flexDirection:"row",alignItems:"center",backgroundColor:background,borderRadius:8}}>
+    {preferences && <Pressable accessibilityRole="checkbox" accessibilityLabel={name+", "+label+". "+(included?"Remove from":"Add to")+" saved selection"}
+      aria-checked={mark==="−"?"mixed":Boolean(mark)} accessibilityState={{checked:mark==="−"?"mixed":Boolean(mark),disabled:busy}} disabled={busy} onPress={()=>save(false)}
       style={{minWidth:44,minHeight:48,alignItems:"center",justifyContent:"center"}}>
-      <View style={{width:21,height:21,borderWidth:1.5,borderRadius:5,borderColor:included?p.olive:p.muted,
-        backgroundColor:included?p.olive:"transparent",alignItems:"center",justifyContent:"center"}}>
-        {included && <Text style={{color:p.charcoal,fontSize:15,fontWeight:"700"}}>✓</Text>}
+      <View style={{width:21,height:21,borderWidth:1.5,borderRadius:5,borderColor:accent,
+        backgroundColor:mark==="✓"?accent:"transparent",alignItems:"center",justifyContent:"center"}}>
+        {Boolean(mark) && <Text style={{color:mark==="✓"?p.charcoal:accent,fontSize:15,fontWeight:"700"}}>{mark}</Text>}
       </View>
     </Pressable>}
-    <Pressable accessibilityRole="button" accessibilityLabel={name+(main?", main room":"")+", "+detail+", "+reading}
+    <Pressable accessibilityRole="button" accessibilityLabel={name+(main?", main room":"")+", "+label+", "+detail+", "+reading}
       accessibilityHint="Tap for settings. Hold to make this the main room." disabled={busy}
       onPress={onEdit} onLongPress={preferences?()=>save(true):undefined}
       accessibilityActions={preferences?[{name:"makeMain",label:"Set as main room"}]:undefined}
@@ -163,6 +167,7 @@ export function RoomRow({name,detail,reading,preferences,names,busy=false,onChan
           {main && <Text style={{fontWeight:"700",color:p.amber,backgroundColor:p.clayShade,fontSize:12,
             borderRadius:4,overflow:"hidden",paddingHorizontal:5,paddingVertical:2}}>M</Text>}
         </View>
+        <Text style={{...small,color:accent}}>{label}</Text>
         <Text style={small}>{detail}</Text>
       </View>
       <Text style={small}>{reading}{onEdit?"  ›":""}</Text>
@@ -171,7 +176,7 @@ export function RoomRow({name,detail,reading,preferences,names,busy=false,onChan
 }
 
 export function RoomHint(){
-  return <Text style={small}>Tap a room for settings. Hold to make it the main room (M).</Text>;
+  return <Text style={small}>Tap the checkbox to edit saved rooms. Hold a room to save it as main. M follows MyZone during an AC session.</Text>;
 }
 
 export function HouseholdRooms(){
@@ -199,7 +204,8 @@ export function HouseholdRooms(){
       onSelect={mode=>{if(mode!==data.automationType)command({action:"automationType",mode,previous:data.automationType});}}/>}
     {data && (data.preferences?<RoomHint/>:<Text style={small}>Update the household controller to edit room selection.</Text>)}
     {data?.rooms.map(r=><View key={r.name} style={{gap:8}}>
-      <RoomRow name={r.name} reading={r.temp==null?"—":r.temp.toFixed(1)+" °C"}
+      <RoomRow name={r.name} status={roomStatus({mode:data.state,activity:data.activity,zone:r,
+        reference:data.eZoneReference,selected:data.preferences?.selected.includes(r.name),savedMain:data.preferences?.main===r.name})} reading={r.temp==null?"—":r.temp.toFixed(1)+" °C"}
         detail={r.band.join("–")+" °C"+(Number.isFinite(r.target)?" · Target "+r.target+" "+r.unit:"")}
         names={data.rooms.map(other=>other.name)} preferences={data.preferences} busy={pending}
         onEdit={r.mapped?()=>R(room===r.name?null:r.name):undefined}

@@ -190,7 +190,7 @@ async def async_setup(hass, config):
             stop=dict(mode="off",zones=[],reference=None)
             aircon.expected.clear()
             try:
-                await aircon.apply(stop,{},True,memory.setdefault("controller_closed_rooms",{}))
+                await aircon.apply(stop,{},True)
             except (HomeAssistantError, TimeoutError, ValueError) as exc:
                 _LOG.warning("Daily aircon budget stop unconfirmed: %s",exc)
                 arm(memory,datetime.now(PERTH),retry=True)
@@ -299,8 +299,7 @@ async def async_setup(hass, config):
             eligible = set() if holiday else set(prefs["selected"])
             if automatic:
                 s["runtime_ledger"]=observe_runtime(working,datetime.now(PERTH))
-                parked=working.setdefault("controller_closed_rooms",{})
-                eligible.intersection_update(aircon.eligible_rooms(parked))
+                eligible.intersection_update(aircon.eligible_rooms())
                 if working.get("eligible_rooms")!=sorted(eligible):
                     working.pop("peak_pacing",None)
                 working["eligible_rooms"]=sorted(eligible)
@@ -364,7 +363,7 @@ async def async_setup(hass, config):
                         if s["manual"] or s["timer"] or aircon.manual:
                             raise ValueError("household override active")
                         aircon.expected.clear()
-                        await aircon.apply(d["action"],d["demand"],s["sim_owned"],parked)
+                        await aircon.apply(d["action"],d["demand"],s["sim_owned"])
                         mode=d["action"]["mode"]
                         if mode=="off":
                             working.pop("aircon_owned",None)
@@ -439,9 +438,6 @@ async def async_setup(hass, config):
         async with lock:
             if automatic and event.data.get("entity_id")==mapping["system"]:
                 account(memory,now,after.state,now)
-            for name,room in mapping["rooms"].items():
-                if event.data.get("entity_id") in (room["climate"],room["open"]) and before.state!=after.state:
-                    memory.get("controller_closed_rooms",{}).pop(name,None)
             memory["override_until"]=max(memory.get("override_until",0),
                                           now.timestamp()+c["override_min"]*60)
             memory.pop("shadow",None)

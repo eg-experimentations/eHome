@@ -6,6 +6,7 @@ import {Platform,Pressable,Text,View} from "react-native";
 import Svg,{Circle,Line,Path} from "react-native-svg";
 import {RoiReport} from "./RoiReport";
 import {MeasuredPowerChart} from "./MeasuredPowerChart";
+import {requestHousehold} from "./RoomControls";
 import {Activity} from "./Activity";
 import {useHouseholdSnapshot} from "./HouseholdOverview";
 import {palette,powerColors} from "./palette";
@@ -37,6 +38,23 @@ export function SharedHistory({page,liveEnergy=false,livePlan=false,Totals}) {
   const [offset,shift]=useState(page==="ROI"?-1:0), [field,choose]=useState("Solar"), [result,setResult]=useState(null);
   const [selectedAt,pick]=useState(null), [width,resize]=useState(300);
   const day=perthDay(offset);
+  const [recorded,setRecorded]=useState(null);
+  useEffect(()=>{
+    if (!livePlan || !sharedEnabled) return;
+    let active=true,timer;
+    async function refresh(){
+      try {
+        const spans=await requestHousehold({action:"recordedActivity",day});
+        if (active) setRecorded({day,spans});
+      } catch {
+        // The shared archive remains available when Recorder history is unavailable.
+      } finally {
+        if (active && offset===0) timer=setTimeout(refresh,60000);
+      }
+    }
+    refresh();
+    return ()=>{active=false;clearTimeout(timer);};
+  },[livePlan,day,offset]);
   const todayLive=liveEnergy && offset===0;
   const {snapshot,error:liveError}=useHouseholdSnapshot(todayLive || (livePlan && offset===0));
   useEffect(()=>{
@@ -75,6 +93,13 @@ export function SharedHistory({page,liveEnergy=false,livePlan=false,Totals}) {
       (intervals[room]??=[]).push([minute(r),minute(next),mode]);
     }
   });
+  // Recorded transitions give exact session boundaries between archive samples.
+  if (livePlan && recorded?.day===day) {
+    for (const [room,spans] of Object.entries(recorded.spans)) {
+      if (!names.includes(room)) names.push(room);
+      (intervals[room]??=[]).push(...spans);
+    }
+  }
   const now=Date.now();
   const evaluationAge=now-Date.parse(snapshot?.updated);
   const hasProjection=livePlan && offset===0 && evaluationAge>=0 && evaluationAge<600000 && Array.isArray(snapshot?.acWindows);

@@ -32,11 +32,11 @@ class EHomePanel extends HTMLElement {
         known:["off","heat_cool"].includes(zone?.state),
         allowed:room.windows?.length!==0 && (!room.enabled || states[room.enabled]?.state==="on")};
     });
-    const controls=adviser.attributes.observed_controls;
-    const observed=Array.isArray(controls) ? controls[3] : null;
-    const zoneReported=!["unknown","unavailable"].includes(adviser.state) &&
-      typeof observed==="string" && observed.trim() && !["unknown","unavailable","inactive"].includes(observed.toLowerCase());
-    return {automationType:config.automation_type,referenceEntity:config.reference_entity,eZoneReference:zoneReported ? observed : null, referenceCheckedAt:adviser.attributes.time,
+    const selector=states[config.reference_entity];
+    const reported=selector?.state;
+    const eZoneReference=reported && !["unknown","unavailable","inactive"].includes(reported.toLowerCase()) ? reported : null;
+    return {automationType:config.automation_type,referenceEntity:config.reference_entity,eZoneReference,
+      referenceCheckedAt:selector?.last_updated,activity:system?.attributes.hvac_action,
       preferences:config.preferences,system:config.system,state:system?.state??"unavailable",modes:system?.attributes.hvac_modes??[],rooms};
   }
   dailyTotals() {
@@ -52,7 +52,59 @@ class EHomePanel extends HTMLElement {
     }
     return totals;
   }
+  async recordedActivity(day) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error("Invalid activity date.");
+    const start=Date.parse(day+"T00:00:00+08:00");
+    const end=Math.min(Date.now(),start+86400000);
+    if (!(end>start)) return {};
+    const config=this.hass.states["sensor.perth_household_advice"]?.attributes.room_controls;
+    if (!config?.system) throw new Error("AC mapping unavailable.");
+    const entities=[config.system,...Object.values(config.rooms).map(r=>r.entity).filter(Boolean)];
+    const query=new URLSearchParams({filter_entity_id:entities.join(","),end_time:new Date(end).toISOString(),significant_changes_only:"0"});
+    const history=await this.hass.callApi("GET","history/period/"+new Date(start).toISOString()+"?"+query);
+    const byEntity=new Map(history.filter(rows=>rows.length).map(rows=>[rows[0].entity_id,rows]));
+    const master=byEntity.get(config.system);
+    const intervals={};
+    if (!master) return intervals;
+    for (const [name,room] of Object.entries(config.rooms)) {
+      const zone=byEntity.get(room.entity);
+      if (!zone) continue;
+      const events=[];
+      for (const [kind,series] of [["system",master],["zone",zone]]) {
+        for (const r of series) {
+          const at=Date.parse(r.last_updated??r.last_changed);
+          if (Number.isFinite(at) && at<=end) events.push({kind,at,r});
+        }
+      }
+      events.sort((a,b)=>a.at-b.at);
+      const spans=[];
+      let system,opened;
+      for (let i=0;i<events.length;i++) {
+        const {kind,at,r}=events[i];
+        if (kind==="system") system=r;
+        else opened=r.state;
+        const a=(Math.max(at,start)-start)/60000, b=((events[i+1]?.at??end)-start)/60000;
+        if (b<=a || !system || !["heat_cool","off"].includes(opened)) continue;
+        const action=system.attributes?.hvac_action;
+        let mode;
+        if (opened==="off" || system.state==="off") mode="off";
+        else if (["heat","cool"].includes(system.state)) {
+          if (action==="idle" || action==="off") mode="off";
+          else if (action==="cooling") mode="cool";
+          else if (action==="heating") mode="heat";
+          else if (!action || ["unknown","unavailable"].includes(action)) mode=system.state+"_mode";
+        }
+        if (!mode) continue;
+        const previous=spans[spans.length-1];
+        if (previous && previous[1]===a && previous[2]===mode) previous[1]=b;
+        else spans.push([a,b,mode]);
+      }
+      if (spans.length) intervals[name]=spans;
+    }
+    return intervals;
+  }
   async roomCommand(data) {
+    if (data.action==="recordedActivity") return this.recordedActivity(data.day);
     if (data.action==="overview") {
       const sensor=this.hass?.states?.["sensor.perth_household_advice"];
       if (!sensor?.attributes.telemetry || ["unknown","unavailable"].includes(sensor.state))
