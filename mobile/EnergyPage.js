@@ -1,3 +1,4 @@
+import {CombinedEnergy,CombinedToggle} from "./CombinedEnergy";
 import {EnergyTooltip} from "./EnergyTooltip";
 import {chartAxes,ChartAxes,useEnergyChartHeight} from "./ChartAxes";
 import React, { useState } from "react";
@@ -19,13 +20,13 @@ const muted = { color: palette.muted, fontSize: 13 };
 const kwh = value => value.toFixed(2) + " kWh";
 
 export function EnergyPage({ now, DayPick }) {
-  const [component, select] = useState("Solar");
+  const [component, select] = useState("All signals");
   const [day, setDay] = useState(0);
   const [minute, inspect] = useState(null);
   const [width, size] = useState(340);
   const end = day ? 1439 : now;
   const cursor = Math.min(minute ?? end, end);
-  const [field, title, color] = components[component];
+  const [field, title, color] = components[component] || components.Solar;
   const percent = field === "soc";
   const unit = percent ? "%" : "kW";
   const report = React.useMemo(() => dailyReport(day, day ? 1440 : now), [day, now]);
@@ -73,6 +74,7 @@ export function EnergyPage({ now, DayPick }) {
     ev: [["Charged", kwh(0)], ["Individual ports", "No readings"]],
   };
   return <View style={{gap:18}}>
+    <CombinedToggle selected={component==="All signals"} onPress={()=>select("All signals")}/>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:15}}>
       {Object.keys(components).map(name => <Pressable key={name} accessibilityRole="button"
         accessibilityLabel={"Show "+components[name][1]} accessibilityState={{selected:component===name}}
@@ -81,9 +83,10 @@ export function EnergyPage({ now, DayPick }) {
       </Pressable>)}
     </ScrollView>
     <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8}}>
-      <Text style={{...ink,fontSize:20,fontWeight:"700"}}>{title}</Text>
+      <Text style={{...ink,fontSize:20,fontWeight:"700"}}>{component==="All signals"?"Energy trends":title}</Text>
       <DayPick day={day} setDay={d=>{setDay(d);inspect(null);}}/>
     </View>
+    {component==="All signals"?<CombinedEnergy key={day} start={0} rows={points.map(m=>({at:m*60,power:{...sample(m,day),ev:0}}))}/>:<>
     <View accessible focusable accessibilityRole="adjustable" accessibilityLabel="Inspect energy trend"
       accessibilityValue={{min:0,max:end,now:cursor,text:clock(cursor)+" AWST, "+title+", "+v.toFixed(percent?0:2)+" "+unit}}
       onLayout={e=>size(e.nativeEvent.layout.width)} {...gestures} style={{touchAction:"none"}}>
@@ -101,5 +104,6 @@ export function EnergyPage({ now, DayPick }) {
     <Text style={{...ink,fontWeight:"700"}}>{day ? "Day totals" : "Today so far"}</Text>
     {totals[field].map(([label, amount])=><View key={label} style={{flexDirection:"row",justifyContent:"space-between"}}>
       <Text style={muted}>{label}</Text><Text style={{color}}>{amount}</Text></View>)}
+    </>}
   </View>;
 }

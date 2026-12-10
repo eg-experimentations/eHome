@@ -245,32 +245,6 @@ function OverviewEnergyTotals({totals}) {
     </View>
   </View>;
 }
-function EnergyTotals({totals={}}) {
-  const columns=[
-    ["Household",["Consumed",totals.load,powerColors.home],["Generated",totals.pv,powerColors.solar]],
-    ["Battery",["Discharged",totals.discharged,powerColors.battery],["Charged",totals.charged,powerColors.charge]],
-    ["Grid",["Exported",totals.exported,powerColors.grid],["Imported",totals.imported,powerColors.grid]],
-  ];
-  return <View style={{gap:4,paddingVertical:6}}>
-    <View style={{...between,gap:8}}>
-      <Head title="Today’s energy totals"/>
-      <T size={12} color={C.muted}>kWh</T>
-    </View>
-    <View style={{flexDirection:"row",justifyContent:"space-between",gap:10}}>
-      {columns.map(([heading,...metrics])=><View key={heading} style={{flexShrink:1,minWidth:70}}>
-        <View style={{paddingVertical:9,borderBottomWidth:1,borderColor:C.line}}>
-          <Label>{heading.toUpperCase()}</Label>
-        </View>
-        {metrics.map(([label,value,color])=><View key={label} style={{gap:2,paddingTop:10}}>
-          <T size={12} color={C.muted}>{label}</T>
-          <T size={21} bold color={color} style={{fontVariant:["tabular-nums"],lineHeight:25}}>
-            {Number.isFinite(value)?value.toFixed(1):"—"}
-          </T>
-        </View>)}
-      </View>)}
-    </View>
-  </View>;
-}
 function DayPick({ day, setDay }) {
   return (
     <View
@@ -635,7 +609,7 @@ export default function App() {
             </View>
             {tab === "Overview" && (livePanel ? <HouseholdOverview openPlan={()=>go("History & plan")} split={split} Totals={OverviewEnergyTotals} openEnergy={()=>go("Energy")}/> : <>{overview()}<ControllerStatus/></>)}
             {tab === "Energy" && (shared || livePanel
-              ? <SharedHistory page="Energy" liveEnergy={livePanel} Totals={EnergyTotals}/>
+              ? <SharedHistory page="Energy" liveEnergy={livePanel}/>
               : <EnergyPage now={now} DayPick={DayPick}/>)}
             {tab === "Rooms" && livePanel && <HouseholdRooms/>}
             {tab === "Rooms" && !livePanel && (
