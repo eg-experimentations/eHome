@@ -465,7 +465,7 @@ export default function App() {
             Perth time · tap a chart to inspect
           </T>
         </View>
-        {!day && <NextPlannedAC minute={planRoom && now<990 ? 990 : null} detail={planRoom && now<990
+        {!day && <NextPlannedAC activity={manualMode==="cool"?"cooling":manualMode==="heat"?"heating":null} minute={planRoom && now<990 ? 990 : null} detail={planRoom && now<990
           ? "Cooling until 17:00 · "+planRoom : "No further AC starts projected today."}/>}
         {!day && (
           <View style={card}>
@@ -541,7 +541,7 @@ export default function App() {
           Solid lines show observations. Dashed lines show forecasts. Amber
           shading marks the 15:00–21:00 peak.
         </T>
-        <Activity names={rooms.map(r=>r[0])} intervals={activityIntervals()}/>
+        <Activity key={day} names={rooms.map(r=>r[0])} intervals={activityIntervals()}/>
       </>
     );
   }

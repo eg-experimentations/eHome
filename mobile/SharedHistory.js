@@ -25,12 +25,14 @@ function plannedRooms(window){
   }).join(", ");
 }
 
-export function NextPlannedAC({minute,detail}){
+export function NextPlannedAC({minute,detail,activity}){
+  const running=["cooling","heating","drying","fan"].includes(activity);
+  const start=Number.isFinite(minute)?timeLabel(Math.floor(minute))+" AWST":null;
   return <View style={{gap:6}}>
-    <Text style={{...text,fontSize:20,fontWeight:"700"}}>Next AC: <Text style={{
+    <Text accessibilityLiveRegion="polite" style={{...text,fontSize:20,fontWeight:"700"}}>Next AC: <Text style={{
       color:powerColors.charge,fontWeight:"600",fontVariant:["tabular-nums"]
-    }}>{Number.isFinite(minute)?timeLabel(Math.floor(minute))+" AWST":"—"}</Text></Text>
-    <Text style={Number.isFinite(minute)?text:muted}>{detail}</Text>
+    }}>{running?"Currently Running":start??"—"}</Text></Text>
+    <Text style={start?text:muted}>{running && start?"Next start "+start+" · ":""}{detail}</Text>
   </View>;
 }
 
@@ -150,7 +152,7 @@ export function SharedHistory({page,liveEnergy=false,livePlan=false}) {
     {todayLive && field==="Solar" && <MeasuredPowerChart inPlotReading height={chartHeight} rows={rows} snapshot={snapshot} start={start}/>}
     {page==="History & plan" && <>
       {livePlan && offset===0 && <View style={{gap:8}}>
-        <NextPlannedAC minute={next?.a} detail={next
+        <NextPlannedAC activity={snapshot?.activity} minute={next?.a} detail={next
           ? (next.mode==="heat"?"Heating":"Cooling")+" until "+timeLabel(Math.ceil(next.b))+" · "+plannedRooms(next)
           : hasProjection?"No further AC starts projected today.":snapshot?"No current AC projection from the controller.":liveError || "Reading the controller plan…"}/>
         {hasProjection && snapshot.provisionalAC && <Text style={muted}>Provisional comfort plan · daylight solar forecast uncertain.</Text>}
@@ -162,7 +164,7 @@ export function SharedHistory({page,liveEnergy=false,livePlan=false}) {
         </View>)}
         {projected.length>0 && <Text style={muted}>Estimated windows update as conditions change.</Text>}
       </View>}
-      <Activity names={names} intervals={intervals}/>
+      <Activity key={day} names={names} intervals={intervals}/>
     </>}
     {!report?<Text style={muted}>{result?.day===day && result.error?"Shared history unavailable. Check the household connection.":"Loading shared history…"}</Text>
     :page==="ROI"?<RoiReport costDays={report.costDays} day={day} actual={report.cost.netCost} covered={report.cost.coveredMinutes} finished={offset<0}/>
