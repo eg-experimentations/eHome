@@ -9,13 +9,13 @@ export async function readHouseholdHistory(day, signal, totals) {
         if(e.source!==parent || e.origin!==location.origin || e.data?.id!==id) return;
         stop();e.data.error?reject(new Error(e.data.error)):resolve(e.data.report);
       };
-      const timer=setTimeout(cancel,24000);
+      const timer=setTimeout(cancel,totals==="trends"?120000:24000);
       window.addEventListener("message",receive);
       signal.addEventListener("abort",cancel,{once:true});
       parent.postMessage({type:"ehome-history",day,id,totals},location.origin);
     });
   }
-  const response=await fetch("/api/ehome/history/"+day+(totals?"?totals=1":""),{signal,cache:"no-store"});
+  const response=await fetch("/api/ehome/history/"+day+(totals==="trends"?"?trends=1":totals?"?totals=1":""),{signal,cache:"no-store"});
   if(!response.ok) throw new Error("Household history unavailable");
   return response.json();
 }

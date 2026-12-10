@@ -6,7 +6,7 @@ import json
 import logging
 import sqlite3
 from threading import Lock
-from .cumulative import cost_rows
+from .cumulative import daily_rows
 
 from .cache import ReportCache
 from .report import PERTH, day_report
@@ -43,8 +43,8 @@ async def async_setup(hass, config):
 
     def initialize():
         with closing(connect()) as db, db:
-            db.execute("CREATE TABLE IF NOT EXISTS daily_costs "
-                       "(scope TEXT, day TEXT, cost REAL, minutes REAL, PRIMARY KEY(scope,day))")
+            db.execute("CREATE TABLE IF NOT EXISTS daily_metrics "
+                       "(scope TEXT, day TEXT, cost REAL, minutes REAL, temperatures TEXT, PRIMARY KEY(scope,day))")
             db.execute("CREATE TABLE IF NOT EXISTS pending (id TEXT PRIMARY KEY, body TEXT NOT NULL)")
     await hass.async_add_executor_job(initialize)
 
@@ -66,7 +66,7 @@ async def async_setup(hass, config):
         affected = {(scope, datetime.fromtimestamp(int(key)+delta,PERTH).date().isoformat())
                     for key,_ in rows for delta in (-360,0,360)}
         with totals_lock, closing(connect()) as db, db:
-            db.executemany("DELETE FROM daily_costs WHERE scope=? AND day=?", affected)
+            db.executemany("DELETE FROM daily_metrics WHERE scope=? AND day=?", affected)
             db.executemany("DELETE FROM pending WHERE id=? AND body=?", rows)
         return [int(key) for key, _ in rows]
 
@@ -92,7 +92,7 @@ async def async_setup(hass, config):
             filter=FieldFilter("at","<=",start+86400+360))
         return day_report(day.isoformat(),[doc.to_dict() for doc in query.stream(timeout=15)])
 
-    def cumulative_days(last):
+    def cumulative_days(last, year_only=False):
         last = min(last,datetime.now(PERTH).date())
         observations = collection()
         with totals_lock, closing(connect()) as db:
@@ -100,8 +100,10 @@ async def async_setup(hass, config):
             if earliest is None:
                 return []
             first = datetime.fromtimestamp(earliest.get("at"),PERTH).date()
+            if year_only:
+                first = max(first, date(last.year, 1, 1))
             cached = {row[0] for row in db.execute(
-                "SELECT day FROM daily_costs WHERE scope=? AND day BETWEEN ? AND ?",
+                "SELECT day FROM daily_metrics WHERE scope=? AND day BETWEEN ? AND ?",
                 (scope,first.isoformat(),last.isoformat()))}
             day = first
             while day <= last:
@@ -115,14 +117,14 @@ async def async_setup(hass, config):
                 a = int(datetime.combine(day,time.min,PERTH).timestamp())
                 b = int(datetime.combine(end,time.min,PERTH).timestamp())+86400
                 query = observations.where(filter=FieldFilter("at",">=",a-360)).where(
-                    filter=FieldFilter("at","<=",b+360)).select(["at","power.grid","tariff"])
+                    filter=FieldFilter("at","<=",b+360)).select(["at","power.grid","tariff","temperatures"])
                 samples = ({**doc.to_dict(),"incidents":[]} for doc in query.stream(timeout=30))
                 with db:
-                    db.executemany("INSERT OR REPLACE INTO daily_costs VALUES (?,?,?,?)",
-                                   ((scope,*r) for r in cost_rows(day,end,samples)))
+                    db.executemany("INSERT OR REPLACE INTO daily_metrics VALUES (?,?,?,?,?)",
+                                   ((scope,d,c,m,json.dumps(t)) for d,c,m,t in daily_rows(day,end,samples)))
                 day = end + timedelta(days=1)
-            return [dict(day=d,actual=c,covered=m) for d,c,m in db.execute(
-                "SELECT day,cost,minutes FROM daily_costs WHERE scope=? AND day BETWEEN ? AND ? ORDER BY day",
+            return [dict(day=d,actual=c,covered=m,temperatures=json.loads(t)) for d,c,m,t in db.execute(
+                "SELECT day,cost,minutes,temperatures FROM daily_metrics WHERE scope=? AND day BETWEEN ? AND ? ORDER BY day",
                 (scope,first.isoformat(),last.isoformat()))]
 
     reports = ReportCache(lambda day: hass.async_add_executor_job(read_day, day))
@@ -138,6 +140,10 @@ async def async_setup(hass, config):
             except ValueError:
                 return web.json_response({"message":"Invalid history date"},status=400)
             try:
+                if request is not None and request.query.get("trends") == "1":
+                    rows = [] if parsed.year > datetime.now(PERTH).year else await hass.async_add_executor_job(
+                        cumulative_days, date(parsed.year,12,31), True)
+                    return web.json_response({"days":rows}, headers={"Cache-Control":"no-store"})
                 report = await reports.read(parsed)
             except Exception:
                 _LOG.exception("Shared history unavailable")

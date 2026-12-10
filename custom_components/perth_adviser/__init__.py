@@ -4,6 +4,7 @@ import json
 import logging
 from copy import deepcopy
 from datetime import datetime, timedelta
+from math import isfinite
 from pathlib import Path
 from .battery_limits import battery_limits
 from .adapter import snapshot
@@ -12,6 +13,22 @@ from .runtime import ACTIVE, account
 from .engine import PERTH, evaluate, number, schedule_windows, stamp, valid_windows
 
 _LOG = logging.getLogger(__name__)
+
+
+def critical_peak_schedule(events):
+    """Normalize dated retailer events for the household cost archive."""
+    result = []
+    for event in events:
+        start, end = (datetime.fromisoformat(event[key]) for key in ("start", "end"))
+        rate = event["rate"]
+        if (start.tzinfo is None or end.tzinfo is None or end <= start or
+                type(rate) not in (float, int) or not isfinite(rate) or rate < 0):
+            raise ValueError("Critical Peak needs dated, offset-aware start/end and a non-negative AUD/kWh rate")
+        result.append(dict(start=start.timestamp(), end=end.timestamp(), rate=rate))
+    result.sort(key=lambda event: event["start"])
+    if any(b["start"] < a["end"] for a, b in zip(result, result[1:])):
+        raise ValueError("Critical Peak events overlap")
+    return result
 
 
 async def async_setup(hass, config):
@@ -25,6 +42,7 @@ async def async_setup(hass, config):
                 for file in ("settings.json","mapping.json")]
 
     c,mapping=await hass.async_add_executor_job(read_files)
+    events = critical_peak_schedule(c.get("critical_peak_events", []))
     store=Store(hass,1,"perth_adviser.memory")
     memory=await store.async_load() or {}
     if memory.get("automation_type") == "Custom":
@@ -413,11 +431,14 @@ async def async_setup(hass, config):
                         zones[name] = None
                 rates = {band: c["rates"]["flat" if c["plan"]=="A1" else band]
                          for band in ("cheap","peak","off")}
+                at = int(stamp(s["time"]).timestamp())
+                event_rates = [e for e in events if e["end"] > at and e["start"] <= at + 360]
                 hass.bus.async_fire("ehome_household_observation", {
-                    "at": int(stamp(s["time"]).timestamp()),
+                    "at": at,
                     "power": {key:s.get(key) for key in ("pv","load","grid","battery","soc","ev")},
                     "rooms": zones, "incidents": problems,
-                    "tariff": {**rates, **{key:c[key] for key in ("feed","cheap_start","peak_start","peak_end")}}
+                    "temperatures": {name:room["temp"] for name,room in s["rooms"].items()},
+                    "tariff": {"critical_peak_events": event_rates, "plan":c["plan"], **rates, **{key:c[key] for key in ("feed","cheap_start","peak_start","peak_end")}}
                 })
     watched={mapping[key] for key in ("system","myzone","timer_on","timer_off","override")}
     for room in mapping["rooms"].values():

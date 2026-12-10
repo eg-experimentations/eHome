@@ -229,7 +229,7 @@ class EHomePanel extends HTMLElement {
     }
     if (data?.type!=="ehome-history" || !/^\d{4}-\d{2}-\d{2}$/.test(data.day)) return;
     try {
-      const report=await this.hass.callApi("GET","ehome/history/"+data.day+(data.totals===true?"?totals=1":""));
+      const report=await this.hass.callApi("GET","ehome/history/"+data.day+(data.totals==="trends"?"?trends=1":data.totals===true?"?totals=1":""));
       event.source.postMessage({id:data.id,report},event.origin);
     } catch {
       event.source.postMessage({id:data.id,error:"Household history unavailable"},event.origin);

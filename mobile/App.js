@@ -45,6 +45,7 @@ import {
   History,
   Info,
 } from "lucide-react-native";
+import { MetricsReports } from "./MetricsReports";
 import { ControllerStatus } from "./ControllerStatus";
 import {roomSchedules,scheduled,formatWindows} from "./roomSchedules";
 import {HouseholdOverview, DecisionCard} from "./HouseholdOverview";
@@ -584,7 +585,7 @@ export default function App() {
               paddingBottom: 40,
             }}
           >
-            <View
+            {!(tab==="Reports" && ["Trends","Daily cost log"].includes(logPage)) && <View
               style={{ ...between, flexWrap: "wrap", gap: 12, marginBottom: 4 }}
             >
               <View style={{ gap: 3 }}>
@@ -606,7 +607,7 @@ export default function App() {
                 </T>
                 <ChevronDown size={14} color={C.muted} />
               </Btn>}
-            </View>
+            </View>}
             {tab === "Overview" && (livePanel ? <HouseholdOverview openPlan={()=>go("History & plan")} split={split} Totals={OverviewEnergyTotals} openEnergy={()=>go("Energy")}/> : <>{overview()}<ControllerStatus/></>)}
             {tab === "Energy" && (shared || livePanel
               ? <SharedHistory page="Energy" liveEnergy={livePanel}/>
@@ -625,7 +626,7 @@ export default function App() {
             {tab === "History & plan" && (shared ? <SharedHistory page={tab} livePlan={livePanel}/> : history())}
             {tab === "Reports" && (
               <View style={card}>
-                {!logPage && ["Daily cost log","Incident log","ROI"].map(name=>
+                {!logPage && ["Daily cost log","Trends","Incident log","ROI"].map(name=>
                   <Btn key={name} label={"Open "+name} onPress={()=>setLogPage(name)}
                     style={{...between,paddingVertical:16,paddingHorizontal:0}}>
                     <T bold>{name}</T><ChevronRight size={16} color={C.muted}/>
@@ -633,24 +634,14 @@ export default function App() {
                 {logPage && <Btn label="Back to Reports" onPress={()=>setLogPage(null)} style={{alignSelf:"flex-start"}}>
                   <ChevronLeft size={16} color={C.muted}/><T>Reports</T>
                 </Btn>}
-                {shared && logPage && <SharedHistory key={logPage} page={logPage}/>}
+                {["Trends","Daily cost log"].includes(logPage) && <MetricsReports key={logPage} page={logPage} shared={shared} now={now}/>}
+                {shared && logPage && !["Trends","Daily cost log"].includes(logPage) && <SharedHistory key={logPage} page={logPage}/>}
                 {!shared && logPage==="ROI" && <View style={{gap:16}}>
                   <View style={{alignSelf:"flex-start"}}><DayPick day={roiDay} setDay={setRoiDay}/></View>
                   <RoiReport day={new Date(Date.UTC(2026,11,8-roiDay)).toISOString().slice(0,10)}
                     costDays={reports.map((r,i)=>({day:new Date(Date.UTC(2026,11,8-i)).toISOString().slice(0,10),actual:r.netCost,covered:r.until})).filter((_,i)=>i>=roiDay).reverse()}
                     actual={reports[roiDay].netCost} covered={reports[roiDay].until} finished={roiDay>0} demo/>
                 </View>}
-                {!shared && logPage === "Daily cost log" && <>
-                <T size={13} color={C.muted}>Grid imports less export credits · AUD · excludes daily supply charges</T>
-                {reports.map((r,i) => (
-                  <Btn key={i} label={"Open cost report for "+dateName(i)} onPress={()=>{setReportDay(i);S("dailyReport");}}
-                    style={{...between,paddingVertical:12,paddingHorizontal:0,borderBottomWidth:1,borderColor:C.line,borderRadius:0}}>
-                    <View style={{gap:3}}><T bold>{dateName(i)}</T>
-                      <T size={12} color={C.muted}>{i ? "Full day" : "Today through "+clock(now)} · {r.load.toFixed(1)} kWh used</T></View>
-                    <View style={row}><T bold>{money(r.netCost)}</T><ChevronRight size={16} color={C.muted}/></View>
-                  </Btn>
-                ))}
-                </>}
                 {!shared && logPage === "Incident log" && <>
                 <View style={row}>
                   {["All", "Unacknowledged", "Acknowledged"].map((n) => (

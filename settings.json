@@ -4,6 +4,7 @@
   "main_zone": "Living",
   "daily_aircon_hours": 7,
   "plan": "Midday Saver",
+  "critical_peak_events": [],
   "cheap_start": 9,
   "peak_start": 15,
   "peak_end": 21,

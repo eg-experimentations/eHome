@@ -102,6 +102,8 @@ panel_custom:
     module_url: /local/ehome/ehome-panel.js
 ```
 
+For the Daily cost log, enter retailer-announced events in `perth_adviser/settings.json` under `critical_peak_events`. Each event has a `start` and `end` (ISO timestamps including the Perth offset, such as `2026-12-10T17:00:00+08:00`) and a numeric `rate` in AUD per imported kWh. Use the retailer’s actual dates and rate, then restart Home Assistant before the event to record it. An empty list means no events are configured. Recorded event rates apply to imports in the daily and annual reports. Export credits use the feed-in rate.
+
 Build the panel in mobile with EHOME_HA_PANEL=1 in the build environment, then run npm run export:web -- --output-dir dist-ha. Copy the contents of dist-ha and ehome-panel.js into /config/www/ehome and restart HA. The panel uses each resident's authenticated session to request one Perth date. In the local integration preview, use /?history=shared with the configured HA bridge. Energy, Daily cost log, Incident log and AC activity read from the archive. Other preview screens use demo data. History begins once the integration is collecting. Active-zone sensors and measured HVAC activity provide room-level observations; unknown states appear as gaps.
 Home Assistant reuses up to eight recently requested daily reports across household members for five minutes. Successful uploads expire affected reports, including adjacent dates for midnight intervals. If a refresh fails, a previously loaded report is labelled as cached and keeps its last successful check time. The cache is held in memory and clears when Home Assistant restarts.
 
