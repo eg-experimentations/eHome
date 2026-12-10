@@ -1,4 +1,3 @@
-import {CombinedEnergy,CombinedToggle} from "./CombinedEnergy";
 import {EnergyTooltip,energyPointAt} from "./EnergyTooltip";
 import {readHouseholdHistory} from "./householdHistory";
 import {chartAxes,ChartAxes,useEnergyChartHeight,timeLabel} from "./ChartAxes";
@@ -36,7 +35,7 @@ export function NextPlannedAC({minute,detail}){
 }
 
 export function SharedHistory({page,liveEnergy=false,livePlan=false}) {
-  const [offset,shift]=useState(page==="ROI"?-1:0), [field,choose]=useState("All signals"), [result,setResult]=useState(null);
+  const [offset,shift]=useState(page==="ROI"?-1:0), [field,choose]=useState("Solar"), [result,setResult]=useState(null);
   const [selectedAt,pick]=useState(null), [width,resize]=useState(300);
   const day=perthDay(offset);
   const [recorded,setRecorded]=useState(null);
@@ -120,8 +119,7 @@ export function SharedHistory({page,liveEnergy=false,livePlan=false}) {
   }
   projected.sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
   const next=projected.find(w=>Date.parse(w.start)>now);
-  const combined=field==="All signals";
-  const [key,color]=fields[field] || [];
+  const [key,color]=fields[field];
   const values=rows.map(r=>r.power[key]).filter(Number.isFinite);
   const chartHeight=useEnergyChartHeight(160);
   const axes=chartAxes(rows.map(minute),values,width,chartHeight-24,key==="soc"?"%":"kW");
@@ -144,10 +142,8 @@ export function SharedHistory({page,liveEnergy=false,livePlan=false}) {
     <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}>
       {button("Previous day",()=>shift(offset-1))}<Text style={text}>{day} · Perth</Text>
       {button("Next day",()=>shift(offset+1),offset>=0)}</View>
-    {page==="Energy" && <CombinedToggle selected={combined} onPress={()=>{choose("All signals");pick(null);}}/>}
     {page==="Energy" && <View style={{flexDirection:"row",gap:6,flexWrap:"wrap"}}>{Object.entries(fields).map(([name,[,tint]])=>button(name,()=>{choose(name);pick(null);},false,tint,field===name))}</View>}
-    {page==="Energy" && combined && <CombinedEnergy key={day} rows={rows} start={start} snapshot={todayLive?snapshot:null}/>}
-    {todayLive && !combined && <Text style={text}>{snapshot
+    {todayLive && <Text style={text}>{snapshot
       ? "Latest "+field.toLowerCase()+" · "+(Number.isFinite(snapshot.power?.[key]) ? snapshot.power[key]+" "+(key==="soc"?"%":"kW") : "Unavailable")+
         (Number.isFinite(Date.parse(snapshot.updated)) ? " · "+new Date(snapshot.updated).toLocaleString("en-AU",{timeZone:"Australia/Perth"})+" AWST" : "")
       : liveError || "Reading household telemetry…"}</Text>}
@@ -176,7 +172,7 @@ export function SharedHistory({page,liveEnergy=false,livePlan=false}) {
       <Text style={muted}>Imports A${report.cost.importCost.toFixed(2)} · Export credit A${report.cost.exportCredit.toFixed(2)}</Text>
       <Text style={muted}>Estimated from {Math.round(report.cost.coveredMinutes)} observed minutes. Excludes supply charges and gaps.</Text></>
     :page==="History & plan"?null
-    :combined || (todayLive && field==="Solar")?null:<>
+    :todayLive && field==="Solar"?null:<>
       <View onLayout={e=>resize(e.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true} onResponderTerminationRequest={()=>false} onResponderGrant={scrub} onResponderMove={scrub} style={{touchAction:"none"}}>
         <View pointerEvents="none"><Svg width="100%" height={chartHeight}><ChartAxes axes={axes}/><Path d={path} fill="none" stroke={color} strokeWidth={2}/>
           {cursor!=null && <React.Fragment>
