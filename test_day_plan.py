@@ -54,10 +54,10 @@ class DayPlan(TestCase):
         self.assertEqual(windows[0]["targets_c"],{"Living":23.5})
         self.assertEqual(decision["demand"]["Living"]["cool_target"],23.5)
 
-    def test_no_start_with_only_29_scheduled_minutes(self):
+    def test_no_start_with_only_26_scheduled_minutes(self):
         s=scene(32)
         s["runtime_ledger"]={"seconds":0,"hour_seconds":0}
-        c=dict(C,rooms={"Living":dict(C["rooms"]["Living"],windows=[[540,569]])})
+        c=dict(C,rooms={"Living":dict(C["rooms"]["Living"],windows=[[540,566]])})
         d=evaluate(s,c,{})
         self.assertIsNone(d["action"])
         self.assertEqual(d["reason"],"scheduled time below minimum cycle")

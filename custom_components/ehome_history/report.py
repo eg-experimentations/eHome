@@ -42,11 +42,18 @@ def day_report(day, samples):
             band = ("Off-peak", "Super off-peak", "Peak", "Off-peak")[index]
             if rates.get("plan") == "A1" or rates["cheap"] == rates["peak"] == rates["off"]:
                 band = "Flat"
+            window = (boundaries[2][0], boundaries[3][0]) if band == "Peak" else None
             for event in events:
                 if event["start"] <= left < event["end"]:
                     band, rate = "Critical Peak", event["rate"]
+                    window = (max(start, event["start"]), min(end, event["end"]))
                     break
             period = periods.setdefault(band, {"cost": 0, "kwh": 0})
+            if window:
+                minutes = [(t-start)/60 for t in window]
+                windows = period.setdefault("windows", [])
+                if minutes not in windows:
+                    windows.append(minutes)
             imported = max(0,grid)*hours
             period["kwh"] += imported
             period["cost"] += imported*rate

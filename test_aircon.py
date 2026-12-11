@@ -330,7 +330,7 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.states["climate.main"].state,"off")
         self.assertEqual(self.hass.bus.async_fire.call_args.args[0],"perth_aircon_budget_stop")
         self.store.async_load.return_value={"aircon_runtime":{
-            "date":self.now.date().isoformat(),"seconds":391*60,
+            "date":self.now.date().isoformat(),"seconds":(420-26)*60,
             "at":self.now.timestamp(),"running":False}}
         await async_setup(self.hass,{})
         self.assertEqual(self.decision()["reason"],"daily budget below minimum cycle")

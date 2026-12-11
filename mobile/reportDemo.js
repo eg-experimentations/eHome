@@ -17,6 +17,7 @@ export function demoCost(day, now) {
     const kwh=(Math.max(0,a)+Math.max(0,b))*hours/2;
     const credit=(Math.max(0,-a)+Math.max(0,-b))*hours*exportRate/2;
     const bucket=periods[band] ||= {kwh:0,cost:0};
+    if (band==="Peak") bucket.windows ||= [[900,1260]];
     bucket.kwh+=kwh; bucket.cost+=kwh*rate;
     importCost+=kwh*rate; exportCredit+=credit;
     intervals.push({start,end,grid:(a+b)/2,rate,feed:exportRate,band,delta:kwh*rate-credit,running:importCost-exportCredit});

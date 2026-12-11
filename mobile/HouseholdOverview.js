@@ -34,6 +34,34 @@ const body={color:palette.limestone,fontSize:15};
 const link={color:palette.terracotta,fontWeight:"600"};
 const kwh=value=>Number.isFinite(value)?value.toFixed(2)+" kWh":"Unavailable";
 
+export function BatteryCard({soc,limits,projected,peakEnd,assessment}){
+  const reserve=limits?.reserve_percent;
+  const valid=value=>Number.isFinite(value)&&value>=0&&value<=100;
+  const label={color:palette.muted,fontSize:13,lineHeight:18};
+  const row={flexDirection:"row",alignItems:"baseline",justifyContent:"space-between",gap:12};
+  const value={color:palette.limestone,fontSize:15,fontWeight:"600",fontVariant:["tabular-nums"]};
+  const detail=(name,text)=><View style={row}><Text style={{...label,flexShrink:1}}>{name}</Text><Text style={value}>{text}</Text></View>;
+  const standard=["projection to peak start","remaining peak budget"].includes(assessment);
+  return <View style={{marginTop:10,padding:16,borderRadius:12,backgroundColor:palette.surface,gap:12}}>
+    <View style={row}><Text style={heading}>Battery charge</Text>
+      <Text style={{...value,color:valid(soc)?powerColors.charge:palette.muted,fontSize:valid(soc)?30:15}}>{valid(soc)?soc+"%":"Unavailable"}</Text></View>
+    <View aria-hidden style={{height:7,backgroundColor:palette.line,borderRadius:4,overflow:"hidden"}}>
+      {valid(soc)&&<View style={{width:soc+"%",height:"100%",backgroundColor:powerColors.charge}}/>}
+      {valid(reserve)&&<View style={{position:"absolute",left:reserve+"%",top:0,bottom:0,width:2,marginLeft:-1,backgroundColor:palette.limestone}}/>}
+    </View>
+    {detail("Backup reserve", (valid(reserve)?reserve+"% · ":"")+kwh(limits?.reserve_kwh))}
+    {detail("Capacity",kwh(limits?.capacity_kwh))}
+    <View style={{borderTopWidth:1,borderColor:palette.line,paddingTop:12,gap:7}}>
+      <View style={{flexDirection:"row",gap:16}}>
+        <View style={{flex:1,gap:3}}><Text style={label}>{assessment==="remaining peak budget"?"At evaluation":"Expected at peak start"}</Text><Text style={value}>{kwh(projected)}</Text></View>
+        {Number.isFinite(peakEnd)&&<View style={{flex:1,gap:3}}><Text style={label}>Expected at peak end</Text><Text style={value}>{kwh(peakEnd)}</Text></View>}
+      </View>
+      {Number.isFinite(peakEnd)&&<Text style={label}>Peak end excludes proposed grid charging.</Text>}
+      {!!assessment&&!standard&&<Text style={label}>{assessment}</Text>}
+    </View>
+  </View>;
+}
+
 export function DecisionCard({status,reason,charge,openPlan}){
   const sentence=value=>value.charAt(0).toUpperCase()+value.slice(1);
   return <View style={{padding:16,gap:12,borderRadius:12,backgroundColor:palette.surface,borderWidth:1,borderColor:palette.line}}>
@@ -88,17 +116,8 @@ export function HouseholdOverview({openEnergy,openPlan,split,Totals}) {
         </Pressable>
         {expanded && [["Solar","pv"],["Household","load"],["Grid","grid"],["Battery","battery"]].map(([name,key])=>
           <Text key={key} style={body}>{name} · {Number.isFinite(power[key])?power[key].toFixed(2)+" kW":"Unavailable"}</Text>)}
-        <View style={{gap:6,marginTop:10}}>
-          <Text style={heading}>Battery charge</Text>
-          <Text style={{color:palette.limestone,fontSize:26,fontWeight:"600"}}>{Number.isFinite(power.soc)
-            ? <Text style={{color:powerColors.charge}}>{power.soc}%</Text>
-            : <Text style={muted}>Unavailable</Text>}</Text>
-          <Text style={body}>Backup reserve · {Number.isFinite(snapshot.limits?.reserve_percent)?snapshot.limits.reserve_percent+"% · ":""}{kwh(snapshot.limits?.reserve_kwh)}</Text>
-          <Text style={body}>Capacity · {kwh(snapshot.limits?.capacity_kwh)}</Text>
-          <Text style={body}>{snapshot.assessment==="remaining peak budget"?"Battery at evaluation":"Battery at peak start"} · {kwh(snapshot.projected)}</Text>
-          {Number.isFinite(snapshot.peakEnd) && <Text style={body}>Expected at peak end · {kwh(snapshot.peakEnd)} · excludes proposed grid charging</Text>}
-          {snapshot.assessment && <Text style={muted}>{snapshot.assessment}</Text>}
-        </View>
+        <BatteryCard soc={power.soc} limits={snapshot.limits} projected={snapshot.projected}
+          peakEnd={snapshot.peakEnd} assessment={snapshot.assessment}/>
         <Totals totals={snapshot.dailyTotals}/>
       </View>
       <View style={{flex:split?1:undefined,gap:8}}>

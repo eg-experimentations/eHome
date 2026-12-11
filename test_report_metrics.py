@@ -39,6 +39,8 @@ class ReportMetricsTests(unittest.TestCase):
         samples = [dict(at=start+minute*60, power=dict(grid=grid), tariff=tariff, incidents=[])
                    for minute,grid in [(0,6),(5,-3),(10,6)]]
         report = day_report("2026-12-10", samples)
+        self.assertEqual(report["periods"]["Critical Peak"]["windows"], [[899,904]])
+        self.assertEqual(report["periods"]["Peak"]["windows"], [[900,1260]])
         self.assertAlmostEqual(report["periods"]["Critical Peak"]["kwh"],.3)
         self.assertAlmostEqual(report["periods"]["Critical Peak"]["cost"],.36)
         self.assertAlmostEqual(report["cost"]["netCost"],.2*.09+.36-.25*.04)

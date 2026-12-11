@@ -31,12 +31,11 @@ function useReport(day,yearly,shared,now){
 function Nav({label,prev,next}){
   return <nav><button aria-label="Previous period" onClick={prev}>‹</button><b>{label}</b><button aria-label="Next period" onClick={next} disabled={!next}>›</button></nav>;
 }
-function Breakdown({periods:recorded,total}){
-  const periods = {"Critical Peak":{cost:0,kwh:0}, ...recorded};
+function Breakdown({periods,total}){
   const [focus,setFocus]=useState(null);
   const plotRef=useChartDismiss(focus!=null,setFocus);
   let angle=0;
-  const slices=Object.keys(colors).filter(b=>periods[b]).map(b=>{
+  const slices=Object.keys(colors).filter(b=>periods[b]?.cost>0).map(b=>{
     const share=total?periods[b].cost/total:0;
     const slice={b,share,from:angle};angle+=share;return slice;
   });
@@ -51,8 +50,8 @@ function Breakdown({periods:recorded,total}){
       onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);inspect(e);}} onPointerMove={e=>{if(e.buttons)inspect(e);}}>
       <circle cx="50" cy="50" r="40" fill="none" stroke="#403a34" strokeWidth="11"/>
       {slices.filter(s=>s.share>0).map(s=><circle key={s.b} cx="50" cy="50" r="40" fill="none" stroke={colors[s.b]} strokeWidth={focus===s.b?14:11} pathLength="100" strokeDasharray={s.share*100+' '+100} strokeDashoffset={-s.from*100} transform="rotate(-90 50 50)"/>)}
-      <text x="50" y="46" textAnchor="middle" fontSize="9" fill="#c2b5a5">{focus||'Import cost'}</text><text x="50" y="62" textAnchor="middle" fontSize="15" fontWeight="600" fill="#f1e5d4">{money(current?periods[focus].cost:total)}</text>
-    </svg><div className="bands">{slices.map(({b,share})=><button key={b} onClick={()=>setFocus(b)}><span><i style={{background:colors[b]}}/>{b}<small>{periods[b].kwh.toFixed(2)} kWh</small></span><b>{money(periods[b].cost)}<small>{Math.round(share*100)}%</small></b></button>)}</div></div></section>;
+      <text x="50" y="46" textAnchor="middle" fontSize="9" fill="#c2b5a5">{current?.b||'Import cost'}</text><text x="50" y="62" textAnchor="middle" fontSize="15" fontWeight="600" fill="#f1e5d4">{money(current?periods[focus].cost:total)}</text>
+    </svg><div className="bands">{slices.map(({b,share})=><button key={b} onClick={()=>setFocus(b)}><span><i style={{background:colors[b]}}/>{b}{periods[b].windows?.length>0&&<small>{periods[b].windows.map(([start,end])=>time(start)+'–'+time(end)).join(', ')} AWST</small>}<small>{periods[b].kwh.toFixed(2)} kWh</small></span><b>{money(periods[b].cost)}<small>{Math.round(share*100)}%</small></b></button>)}</div></div></section>;
 }
 function Daily({day,setDay,today,shared,now}){
   const [minute,select]=useState(null);

@@ -48,7 +48,7 @@ import {
 import { MetricsReports } from "./MetricsReports";
 import { ControllerStatus } from "./ControllerStatus";
 import {roomSchedules,scheduled,formatWindows} from "./roomSchedules";
-import {HouseholdOverview, DecisionCard} from "./HouseholdOverview";
+import {HouseholdOverview, DecisionCard, BatteryCard} from "./HouseholdOverview";
 import {roomStatus} from "./roomStatus.mjs";
 import {RoomRow, RoomHint, AutomationType, TargetEditor, ScheduleEditor, HouseholdRooms, livePanel, ManualControl, RangeEditor} from "./RoomControls";
 import {RoiReport} from "./RoiReport";
@@ -424,11 +424,8 @@ export default function App() {
             <Btn label="Inspect energy readings" onPress={()=>S("energy")} style={{alignSelf:"flex-start",paddingHorizontal:0}}>
               <T size={13} color={C.muted}>Energy readings</T><ArrowUpRight size={14} color={C.muted}/>
             </Btn>
-            <View style={{gap:7,marginTop:10}}>
-            <Head title="Battery charge"/>
-            <T size={26} bold color={powerColors.charge}>{power.soc}% <T size={14} color={C.muted}>· {(power.soc*.12).toFixed(1)} of 12 kWh</T></T>
-            <DataRow label="Backup reserve" value="1.5 kWh"/><DataRow label="15:00 projection" value="96%"/>
-            </View>
+            <BatteryCard soc={power.soc} limits={{capacity_kwh:12,reserve_percent:12.5,reserve_kwh:1.5}}
+              projected={12*0.96}/>
             <DemoEnergyTotals now={now}/>
           </View>
           <View style={{flex:split?1:undefined,gap:8}}>
