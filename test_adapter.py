@@ -90,5 +90,5 @@ class IntegrationDryRun(unittest.IsolatedAsyncioTestCase):
             await async_setup(hass,{})
             final=hass.bus.async_fire.call_args.args[1]
             self.assertIsNone(final["action"])
-            self.assertGreater(final["override_until_epoch"],T.timestamp())
+            self.assertIsNone(final["override_until_epoch"])
 

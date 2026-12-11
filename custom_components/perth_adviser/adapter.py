@@ -77,8 +77,6 @@ def snapshot(t, get, mapping, c, weather, weather_issued):
             except ValueError:
                 active=True
     controls=[main.state if main else None,attrs.get("temperature"),attrs.get("fan_mode"),zone,knobs,active]
-    unknown_guard = any(mapping[k] and value(mapping[k]) is None
-                        for k in ("override","timer_on","timer_off"))
     # Preserve each provider independently. Missing PV must not erase hourly temperatures.
     hours={}
     issues={"out":None,"pv":None}
@@ -131,6 +129,6 @@ def snapshot(t, get, mapping, c, weather, weather_issued):
     return dict(time=t.isoformat(),**power,rooms=rooms,forecast=forecast,mode=main.state if main else None,
                 contact_bad=contact_bad,contact_changed=contact_changed,running_mode=running,active_rooms=active_rooms, zone_observations=flags,
                 observed_since=main.last_changed.isoformat() if main else None,
-                controls=controls if main else None,timer=active,manual=unknown_guard or value(mapping["override"])=="on",
+                controls=controls if main else None,timer=active,manual=value(mapping["override"])=="on",
                 myzone_capable=capable,telemetry_times=timestamps)
 

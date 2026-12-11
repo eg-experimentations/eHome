@@ -45,6 +45,7 @@ async def async_setup(hass, config):
     events = critical_peak_schedule(c.get("critical_peak_events", []))
     store=Store(hass,1,"perth_adviser.memory")
     memory=await store.async_load() or {}
+    memory.pop("override_until", None)
     if memory.get("automation_type") == "Custom":
         memory["automation_type"] = "Default"
         await store.async_save(memory)
@@ -198,11 +199,8 @@ async def async_setup(hass, config):
                 arm(memory,now)
                 await store.async_save(memory)
                 return
-            snap=snapshot(now,hass.states.get,mapping,c,[],None)
             main=hass.states.get(mapping["system"])
-            if (snap["manual"] or snap["timer"] or aircon.manual or
-                    main is None or main.state!=memory["aircon_owned"] or
-                    memory.get("override_until",0)>now.timestamp()):
+            if aircon.manual or main is None or main.state!=memory["aircon_owned"]:
                 arm(memory,now,retry=True)
                 return
             stop=dict(mode="off",zones=[],reference=None)
@@ -300,20 +298,27 @@ async def async_setup(hass, config):
                     hour["dark"]=True
             s["time"]=datetime.now(PERTH).isoformat()
             working=deepcopy(memory)
-            if automatic:
-                s["sim_owned"]=s["mode"] in ("heat","cool") and working.get("aircon_owned")==s["mode"]
-                if s["mode"] is not None and not s["sim_owned"]:
-                    working.pop("aircon_owned",None)
-                    if s["mode"]=="off" and (working.get("shadow") or {}).get("mode") in ("heat","cool"):
-                        working.pop("shadow",None)
-                        working.pop("peak_pacing",None)
-                if (s["manual"] or s["timer"] or household_controls_changed(
-                        memory.get("controls"), s["controls"], s["sim_owned"])):
-                    working.pop("aircon_owned",None)
-                    s["sim_owned"]=False
-
             prefs = room_preferences()
             holiday = memory.get("automation_type") == "Holiday"
+            if automatic:
+                mode = s["mode"]
+                owned = mode in ACTIVE and working.get("aircon_owned") == mode
+                changed = household_controls_changed(working.get("controls"), s["controls"], owned)
+                # In Default, resume control from the physical state after a manual command.
+                if mode in ACTIVE and not holiday:
+                    working["aircon_owned"] = mode
+                elif not owned:
+                    working.pop("aircon_owned", None)
+                s["sim_owned"] = mode in ACTIVE and working.get("aircon_owned") == mode
+                shadow = working.get("shadow") or {}
+                if mode in ("off", "heat", "cool") and (changed or shadow.get("mode") != mode):
+                    working["shadow"] = dict(mode=mode, zones=[], reference=None)
+                    working.pop("peak_pacing", None)
+                    working.pop("review_at", None)
+                    if s["observed_since"] and shadow.get("mode") != mode:
+                        working["switch"] = stamp(s["observed_since"]).timestamp()
+                working["controls"] = s["controls"]
+
             eligible = set() if holiday else set(prefs["selected"])
             if automatic:
                 s["runtime_ledger"]=observe_runtime(working,datetime.now(PERTH))
@@ -343,8 +348,7 @@ async def async_setup(hass, config):
                 left=limit-ledger["seconds"]
                 if left<=0 or (s["mode"]=="off" and left<c["min_on"]*60):
                     stop=dict(mode="off",zones=[],reference=None)
-                    if (s["sim_owned"] and left<=0 and not s["manual"] and not s["timer"]
-                            and working.get("override_until",0)<=budget_time.timestamp()):
+                    if s["sim_owned"] and left<=0:
                         d["action"]=stop
                         working["switch"]=budget_time.timestamp()
                     elif d["action"] and d["action"]["mode"] in ACTIVE:
@@ -370,7 +374,7 @@ async def async_setup(hass, config):
             }
             d["telemetry_times"]=s["telemetry_times"]
             d["observed_controls"]=s["controls"]
-            d["override_until_epoch"]=working.get("override_until")
+            d["override_until_epoch"]=None
             if d["action"]:
                 working["last_proposal"]={"time":d["time"],**d["action"]}
             d["last_proposal"]=working.get("last_proposal")
@@ -378,7 +382,7 @@ async def async_setup(hass, config):
                 d["aircon_status"]="monitoring"
                 if d["action"]:
                     try:
-                        if s["manual"] or s["timer"] or aircon.manual:
+                        if aircon.manual:
                             raise ValueError("household override active")
                         aircon.expected.clear()
                         await aircon.apply(d["action"],d["demand"],s["sim_owned"])
@@ -459,18 +463,16 @@ async def async_setup(hass, config):
             if previous[0] == current[0] and previous[2:] == current[2:]:
                 return
         aircon.manual=True
-        # A tablet change and reversal between polls must still establish a hold.
         now=event.time_fired.astimezone(PERTH)
         async with lock:
             if automatic and event.data.get("entity_id")==mapping["system"]:
                 account(memory,now,after.state,now)
-            memory["override_until"]=max(memory.get("override_until",0),
-                                          now.timestamp()+c["override_min"]*60)
             memory.pop("shadow",None)
             memory.pop("aircon_owned",None)
             memory.pop("peak_pacing",None)
             memory.pop("review_at",None)
-            memory["switch"]=now.timestamp()
+            if event.data.get("entity_id") == mapping["system"] and before.state != after.state:
+                memory["switch"]=now.timestamp()
             await store.async_save(memory)
 
     if watched:

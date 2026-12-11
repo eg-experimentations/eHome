@@ -108,7 +108,7 @@ class Acceptance(unittest.TestCase):
         self.assertIsNone(decide(s,m)["action"])
         s["controls"]=["off","changed zone"]
         self.assertIsNone(decide(s,m)["action"])
-        self.assertGreater(m["override_until"],T.timestamp())
+        self.assertNotIn("override_until",m)
         self.assertIsNone(decide(s,json.loads(json.dumps(m)))["action"])
 
     def test_minimum_times_and_shared_mode(self):

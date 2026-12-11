@@ -423,8 +423,11 @@ def evaluate(s, c, memory):
     changed = household_controls_changed(old, controls, s.get("sim_owned"))
     if controls is not None:
         memory["controls"] = controls
-    if changed or s.get("manual") or s.get("timer"):
-        memory["override_until"] = sec+60*c["override_min"]
+    # A newly asserted helper or timer can cancel this decision once.
+    signals = [bool(s.get("manual")), bool(s.get("timer"))]
+    previous = memory.get("manual_signals", [False, False])
+    manual_command = any(active and not prior for active, prior in zip(signals, previous))
+    memory["manual_signals"] = signals
     actual = observed if observed in ("off","heat","cool") else None
     shadow = memory.get("shadow",{"mode":"off","zones":[],"reference":None})
     if changed:
@@ -503,7 +506,7 @@ def evaluate(s, c, memory):
     else:
         idle_reason = "within comfort band"
     reason = "scheduled time below minimum cycle" if short_schedule else idle_reason
-    locked = (sec < memory.get("override_until",0) or s.get("manual") or s.get("timer")
+    locked = (manual_command or changed
               or actual is None or (actual!="off" and not s.get("sim_owned")))
     thermostat_request = desired
     pace=None
@@ -550,7 +553,7 @@ def evaluate(s, c, memory):
         if actual in ("cool", "heat") and not s.get("sim_owned"):
             reason = "monitoring AC session outside controller ownership"
         else:
-            reason = "manual control, timer or unavailable system"
+            reason = "system unavailable" if actual is None else "manual command registered"
     elif mode != shadow["mode"] and elapsed < (c["min_off"] if shadow["mode"]=="off" else c["min_on"]):
         reason = "minimum equipment interval"
     else:

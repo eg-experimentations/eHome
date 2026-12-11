@@ -7,7 +7,7 @@ from .engine import evaluate, period, stamp
 _LOG = logging.getLogger(__name__)
 SENSOR = "sensor.perth_adviser_shadow_trial"
 KEY = "perth_adviser_shadow_trial"
-LEARNING = ("feedback", "temps", "soc_sample", "late_forecast")
+LEARNING = ("feedback", "temps", "soc_sample", "late_forecast", "manual_signals")
 
 
 def request(decision):
@@ -55,8 +55,7 @@ def compare(s, c, session, incumbent, state):
     budget = incumbent.get("aircon_budget") or {}
     remaining = budget.get("remaining_minutes")
     if remaining is not None:
-        if remaining<=0 and s.get("sim_owned") and not s.get("manual") and not s.get("timer") and (
-                memory.get("override_until",0)<=at.timestamp()):
+        if remaining<=0 and s.get("sim_owned"):
             trial = {"mode":"off","rooms":[],"reference":None}
         elif trial and trial["mode"]!="off" and (remaining<=0 or
                 (s["mode"]=="off" and remaining<c["min_on"])):

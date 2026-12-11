@@ -154,15 +154,42 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(RuntimeError):
             await handler(call)
 
-    async def test_household_session(self):
+    async def test_manual_cooling_returns_to_eligible_heating(self):
         self.states["climate.main"].state = "cool"
         await async_setup(self.hass, {})
-        self.assertFalse(self.calls)
+        self.assertEqual(self.states["climate.main"].state, "off")
+        await self.tick(30)
+        self.assertEqual(self.states["climate.main"].state, "heat")
 
-    async def test_override(self):
+    async def test_manual_start_returns_to_automation_after_minimum_run(self):
+        self.states["climate.living"].attributes["current_temperature"] = 22
+        await async_setup(self.hass, {})
+        old = self.states["climate.main"]
+        started = NS(state="cool", attributes=old.attributes,
+                     last_changed=self.now, last_updated=self.now)
+        self.states["climate.main"] = started
+        await self.changes.call_args.args[2](NS(time_fired=self.now, data=dict(
+            entity_id="climate.main", old_state=old, new_state=started)))
+        await self.tick(5)
+        self.assertEqual(self.states["climate.main"].state, "cool")
+        self.assertEqual(self.decision()["reason"], "minimum equipment interval")
+        await self.tick(25)
+        self.assertEqual(self.states["climate.main"].state, "off")
+        self.assertEqual(self.decision()["aircon_status"], "confirmed")
+
+    async def test_override_helper_cancels_once_even_if_left_on(self):
         self.states["input_boolean.hold"].state = "on"
         await async_setup(self.hass, {})
         self.assertFalse(self.calls)
+        await self.tick(5)
+        self.assertEqual(self.states["climate.main"].state, "heat")
+
+    async def test_old_hold_clears_on_upgrade(self):
+        self.store.async_load.return_value = {"override_until": self.now.timestamp() + 7200}
+        await async_setup(self.hass, {})
+        self.assertEqual(self.states["climate.main"].state, "heat")
+        self.assertIsNone(self.decision()["override_until_epoch"])
+        self.assertNotIn("override_until", self.store.async_save.call_args.args[0])
 
     async def test_failed_command_retried(self):
         self.service_failure = True
@@ -194,12 +221,12 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.states["climate.main"].state, "off")
         self.assertEqual(self.decision()["aircon_status"], "confirmed")
 
-    async def test_fan_change_with_setpoint_at_poll_releases_ownership(self):
+    async def test_fan_change_with_setpoint_at_poll_resumes_automation(self):
         await async_setup(self.hass, {})
         self.states["climate.main"].attributes.update(temperature=24, fan_mode="high")
         await self.tick(5)
-        self.assertFalse(self.decision()["aircon_owned"])
-        self.assertIsNone(self.decision()["action"])
+        self.assertTrue(self.decision()["aircon_owned"])
+        self.assertEqual(self.states["climate.main"].state, "heat")
 
     async def test_manual_stop_during_owned_session(self):
         await async_setup(self.hass, {})
@@ -212,6 +239,8 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.states["climate.main"].state, "off")
         self.assertFalse(self.decision()["aircon_owned"])
         self.assertEqual(len(self.calls), 3)
+        await self.tick(10)
+        self.assertEqual(self.states["climate.main"].state, "heat")
 
     async def test_cooling_and_missing_zone(self):
         self.states["climate.living"].attributes["current_temperature"] = 29
@@ -220,9 +249,7 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.decision()["aircon_status"], "unconfirmed")
         self.assertEqual(self.calls, [])
         self.states["climate.bedroom"] = bedroom
-        # An observed room-control change invokes the household hold.
         await self.tick(5)
-        await self.tick(125)
         self.assertEqual(self.states["climate.main"].state, "cool")
 
     async def test_unchecked_hot_room_stays_closed(self):
@@ -267,7 +294,7 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
         await self.tick(12 * 60 - 30)
         self.assertIn(("turn_on","climate.bedroom"), self.calls)
 
-    async def test_manual_zone_closure_holds_commands_but_preserves_eligibility(self):
+    async def test_manual_zone_closure_reopens_when_eligible(self):
         await async_setup(self.hass, {})
         old = self.states["climate.living"]
         closed = NS(state="off", attributes=old.attributes,
@@ -277,8 +304,7 @@ class AutomaticControl(unittest.IsolatedAsyncioTestCase):
             entity_id="climate.living", old_state=old, new_state=closed)))
         await self.tick(5)
         self.assertIn("Living", self.decision()["eligible_rooms"])
-        self.assertIsNone(self.decision()["action"])
-        self.assertNotIn(("turn_on", "climate.living"), self.calls)
+        self.assertIn(("turn_on", "climate.living"), self.calls)
 
     async def test_enabled_helper_blocks_selected_hot_room(self):
         path = Path(self.hass.config.path("")) / "mapping.json"

@@ -50,7 +50,6 @@
   ],
   "min_on": 27,
   "min_off": 30,
-  "override_min": 120,
   "hysteresis": 0.55,
   "forecast_minutes": 150,
   "sensor_minutes": 12,
